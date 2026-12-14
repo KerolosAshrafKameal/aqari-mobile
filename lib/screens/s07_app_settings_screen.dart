@@ -91,9 +91,19 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     },
   ];
 
-  bool _personalizedRecs = true;
-  bool _dataAnalytics = true;
+  bool _personalizedRecs = AqariAppState.instance.notifRecommendations;
+  bool _dataAnalytics = AqariAppState.instance.notifPriceUpdates;
   bool _launchInvites = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final st = AqariAppState.instance;
+    _notifications[0]['value'] = st.notifRecommendations;
+    _notifications[1]['value'] = st.notifNewMatching;
+    _notifications[2]['value'] = st.notifPriceUpdates;
+    _notifications[3]['value'] = st.notifViewingReminders;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -571,8 +581,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               height: 52,
               child: ElevatedButton.icon(
                 onPressed: () {
-                  AqariSupabaseService.instance
-                      .updatePreferredLocale(AqariAppState.instance.locale);
+                  final st = AqariAppState.instance;
+                  st.notifRecommendations = _notifications[0]['value'] == true;
+                  st.notifNewMatching = _notifications[1]['value'] == true;
+                  st.notifPriceUpdates = _notifications[2]['value'] == true;
+                  st.notifViewingReminders = _notifications[3]['value'] == true;
+                  st.persistSessionState();
+                  AqariSupabaseService.instance.updatePreferredLocale(st.locale);
                   setState(() => _savedFeedback = true);
                   Future.delayed(const Duration(seconds: 2), () {
                     if (mounted) setState(() => _savedFeedback = false);

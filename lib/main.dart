@@ -18,14 +18,25 @@ Future<void> main() async {
     } catch (_) {}
   }
   await AqariAppState.instance.initLocale(initialUri: initialUri);
+  await AqariAppState.instance.initFromStorage();
   unawaited(AqariAppState.ensureSearchDictionaryLoaded());
-  unawaited(AqariSupabaseService.instance.loadCatalogAndUserData());
   final oauthRoute = initialUri != null
       ? await AqariSupabaseService.instance.handleOAuthCallbackUri(initialUri)
       : null;
+  String? startupRoute = oauthRoute;
+  if (startupRoute == null) {
+    final restored = await AqariSupabaseService.instance.restorePersistedSession();
+    if (restored) {
+      startupRoute = AqariAppState.instance.isRoleLocked
+          ? AqariAppState.instance.homeRouteForRole
+          : AqariRouteNames.userRoleSelection;
+    } else {
+      unawaited(AqariSupabaseService.instance.loadCatalogAndUserData());
+    }
+  }
   runApp(
     AqariApp(
-      initialRouteOverride: oauthRoute,
+      initialRouteOverride: startupRoute,
       initialHandledUri: oauthRoute != null ? initialUri?.toString() : null,
     ),
   );

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/supabase_config.dart';
@@ -38,7 +39,10 @@ class AqariSupabaseService {
   /// writes never report false success.
   static bool allowOfflineWrites = false;
 
+  static const String _authPrefKey = 'aqari_supabase_auth_v1';
+
   String? _accessToken;
+  String? _refreshToken;
   String? _currentAuthUid;
   int? _currentUserId;
   String? _currentEmail;
@@ -142,16 +146,26 @@ class AqariSupabaseService {
         (dbFullName.isNotEmpty && dbFullName != 'AQARI User')
             ? dbFullName
             : (_fallbackNameFromEmail(email) ?? dbFullName);
+    final metaPhotoRemoved = rawMeta['photo_removed'] == true;
+    final resolvedAvatar = metaPhotoRemoved
+        ? ''
+        : (profile['avatar_url']?.toString().trim().isNotEmpty == true
+            ? profile['avatar_url'].toString().trim()
+            : (rawMeta['avatar_url'] ?? rawMeta['picture'])?.toString().trim() ?? '');
     AqariAppState.instance.setUserProfile(
       fullName: effectiveName,
       email: profile['email']?.toString() ?? email.trim(),
       phone: effectivePhone,
-      avatarUrl: rawMeta['avatar_url']?.toString() ??
-          rawMeta['picture']?.toString(),
+      avatarUrl: resolvedAvatar,
+      photoRemoved: metaPhotoRemoved,
+      city: profile['city']?.toString() ?? rawMeta['city']?.toString(),
+      gender: profile['gender']?.toString() ?? rawMeta['gender']?.toString(),
+      dob: profile['date_of_birth']?.toString() ?? rawMeta['dob']?.toString(),
       dbUserId: profile['user_id'] as int?,
       dbLockedRole: profile['locked_role']?.toString(),
       preferredLocale: profile['preferred_locale']?.toString(),
     );
+    await _persistAuthTokens();
     if (AqariAppState.instance.hasExplicitLocale) {
       await updatePreferredLocale(AqariAppState.instance.locale);
     }
@@ -219,6 +233,110 @@ class AqariSupabaseService {
     return uri.queryParameters;
   }
 
+  Future<void> _persistAuthTokens() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_accessToken == null || _accessToken!.isEmpty) {
+        await prefs.remove(_authPrefKey);
+        return;
+      }
+      await prefs.setString(
+        _authPrefKey,
+        jsonEncode({
+          'access_token': _accessToken,
+          'refresh_token': _refreshToken,
+          'auth_uid': _currentAuthUid,
+          'user_id': _currentUserId,
+          'email': _currentEmail,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  /// Restores saved Supabase auth session across app restarts and refreshes expired JWTs.
+  Future<bool> restorePersistedSession() async {
+    if (!isConfigured) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_authPrefKey);
+      if (raw == null || raw.isEmpty) return false;
+      final saved = jsonDecode(raw);
+      if (saved is! Map<String, dynamic>) return false;
+
+      _accessToken = saved['access_token']?.toString();
+      _refreshToken = saved['refresh_token']?.toString();
+      _currentAuthUid = saved['auth_uid']?.toString();
+      _currentUserId = (saved['user_id'] as num?)?.toInt();
+      _currentEmail = saved['email']?.toString();
+      if (_accessToken == null || _accessToken!.isEmpty) return false;
+
+      Map<String, dynamic>? userRes;
+      try {
+        userRes = await _request('GET', '${SupabaseConfig.authBaseUrl}/user');
+      } catch (_) {
+        if (_refreshToken != null && _refreshToken!.isNotEmpty) {
+          try {
+            final refreshed = await _request(
+              'POST',
+              '${SupabaseConfig.authBaseUrl}/token?grant_type=refresh_token',
+              body: {'refresh_token': _refreshToken},
+            );
+            _captureAuthSession(refreshed, fallbackEmail: _currentEmail ?? '');
+            userRes = refreshed['user'] is Map<String, dynamic>
+                ? refreshed['user'] as Map<String, dynamic>
+                : await _request('GET', '${SupabaseConfig.authBaseUrl}/user');
+          } catch (_) {
+            // Network offline: keep locally persisted profile/session intact.
+            return _currentAuthUid != null;
+          }
+        } else {
+          return _currentAuthUid != null;
+        }
+      }
+
+      if (userRes['id'] != null) {
+        _currentAuthUid = userRes['id']?.toString();
+        _currentEmail = userRes['email']?.toString() ?? _currentEmail;
+        final meta = userRes['user_metadata'] is Map<String, dynamic>
+            ? userRes['user_metadata'] as Map<String, dynamic>
+            : const <String, dynamic>{};
+        final profile = await syncProfileId();
+        final phone = profile?['user_id'] != null
+            ? await fetchUserPhone(profile!['user_id'] as int)
+            : null;
+        final metaPhotoRemoved = meta['photo_removed'] == true;
+        final resolvedAvatar = metaPhotoRemoved
+            ? ''
+            : (profile?['avatar_url']?.toString().trim().isNotEmpty == true
+                ? profile!['avatar_url'].toString().trim()
+                : (meta['avatar_url'] ?? meta['picture'])?.toString().trim() ?? '');
+        AqariAppState.instance.setUserProfile(
+          fullName: profile?['full_name']?.toString() ??
+              (meta['full_name'] ?? meta['name'])?.toString(),
+          email: profile?['email']?.toString() ?? _currentEmail,
+          phone: (phone != null && phone.trim().isNotEmpty)
+              ? phone.trim()
+              : meta['phone']?.toString(),
+          avatarUrl: resolvedAvatar,
+          photoRemoved: metaPhotoRemoved,
+          city: profile?['city']?.toString() ?? meta['city']?.toString(),
+          gender: profile?['gender']?.toString() ?? meta['gender']?.toString(),
+          dob: profile?['date_of_birth']?.toString() ?? meta['dob']?.toString(),
+          dbUserId: profile?['user_id'] as int?,
+          dbLockedRole: profile?['locked_role']?.toString() ??
+              meta['locked_role']?.toString(),
+          preferredLocale: profile?['preferred_locale']?.toString(),
+        );
+        await _persistAuthTokens();
+        await loadCatalogAndUserData();
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Parses Supabase OAuth redirect `#access_token=...` on app startup or deep link.
   Future<String?> handleOAuthCallbackUri(Uri uri) async {
     if (!isConfigured) return null;
@@ -227,6 +345,9 @@ class AqariSupabaseService {
     if (token == null || token.isEmpty) return null;
 
     _accessToken = token;
+    if (params['refresh_token'] != null && params['refresh_token']!.isNotEmpty) {
+      _refreshToken = params['refresh_token'];
+    }
     try {
       final userRes = await _request('GET', '${SupabaseConfig.authBaseUrl}/user');
       _currentAuthUid = userRes['id']?.toString();
@@ -258,17 +379,28 @@ class AqariSupabaseService {
           );
         } catch (_) {}
       }
-      final avatarUrl =
-          (meta['avatar_url'] ?? meta['picture'])?.toString().trim();
+      final metaPhotoRemoved = meta['photo_removed'] == true;
+      final avatarUrl = metaPhotoRemoved
+          ? ''
+          : (profile?['avatar_url']?.toString().trim().isNotEmpty == true
+              ? profile!['avatar_url'].toString().trim()
+              : (meta['avatar_url'] ?? meta['picture'])?.toString().trim() ?? '');
       AqariAppState.instance.setUserProfile(
         fullName: effectiveName,
         email: profile?['email']?.toString() ?? _currentEmail,
-        phone: phone ?? '',
+        phone: (phone != null && phone.trim().isNotEmpty)
+            ? phone.trim()
+            : (meta['phone']?.toString() ?? ''),
         avatarUrl: avatarUrl,
+        photoRemoved: metaPhotoRemoved,
+        city: profile?['city']?.toString() ?? meta['city']?.toString(),
+        gender: profile?['gender']?.toString() ?? meta['gender']?.toString(),
+        dob: profile?['date_of_birth']?.toString() ?? meta['dob']?.toString(),
         dbUserId: profile?['user_id'] as int?,
         dbLockedRole: profile?['locked_role']?.toString(),
         preferredLocale: profile?['preferred_locale']?.toString(),
       );
+      await _persistAuthTokens();
       if (AqariAppState.instance.hasExplicitLocale) {
         await updatePreferredLocale(AqariAppState.instance.locale);
       }
@@ -278,6 +410,8 @@ class AqariSupabaseService {
           : AqariAppState.instance.homeRouteForRole;
     } catch (_) {
       _accessToken = null;
+      _refreshToken = null;
+      await _persistAuthTokens();
       return null;
     }
   }
@@ -458,9 +592,11 @@ class AqariSupabaseService {
       } catch (_) {}
     }
     _accessToken = null;
+    _refreshToken = null;
     _currentAuthUid = null;
     _currentUserId = null;
     _currentEmail = null;
+    await _persistAuthTokens();
     AqariAppState.instance.clearUserSession();
   }
 
@@ -1076,7 +1212,7 @@ class AqariSupabaseService {
         isConfigured &&
         isSignedIn) {
       final path = 'unit_${unitId}_${DateTime.now().millisecondsSinceEpoch}_$index.jpg';
-      for (final bucket in const ['property-images', 'unit-images', 'avatars']) {
+      for (final bucket in const ['property-images', 'unit-images', 'public', 'avatars']) {
         try {
           final res = await http
               .post(
@@ -1096,10 +1232,15 @@ class AqariSupabaseService {
           }
         } catch (_) {}
       }
+      // Return compact base64 data URI when Storage buckets are not created yet;
+      // caller falls back to specMatchedAsset only if DB column rejects TEXT length.
+      return 'data:image/jpeg;base64,${base64Encode(uploadBytes)}';
     }
 
-    // Fallback: always store compact spec-matched path <= 500 chars in DB
-    // so unit_images.VARCHAR(500) never rejects the row.
+    if (trimmed.startsWith('data:image/')) {
+      return trimmed;
+    }
+
     return AqariPropertyImage.specMatchedAsset(
       unitId: unitId + index,
       unitType: unitType,
@@ -1235,10 +1376,10 @@ class AqariSupabaseService {
       final photoCount = orderedPhotos.isNotEmpty
           ? orderedPhotos.length
           : localUrls.length;
-      for (var i = 0; i < photoCount && i < 6; i++) {
+      for (var i = 0; i < photoCount && i < 12; i++) {
         final p = orderedPhotos.isNotEmpty ? orderedPhotos[i] : null;
         final rawUrl = p?.url ?? localUrls[i];
-        final persistedUrl = await _persistUnitPhotoUrl(
+        var persistedUrl = await _persistUnitPhotoUrl(
           unitId: unitId,
           index: i,
           rawUrl: rawUrl,
@@ -1246,13 +1387,28 @@ class AqariSupabaseService {
           unitType: draft.unitType,
           title: title,
         );
-        persistedDbUrls.add(persistedUrl);
         try {
           await insertRow('unit_images', {
             'unit_id': unitId,
             'image_url': persistedUrl,
           });
-        } catch (_) {}
+          persistedDbUrls.add(persistedUrl);
+        } catch (_) {
+          // If unit_images.image_url is still VARCHAR(500) before SQL migration,
+          // insert spec-matched asset path so the row never fails silently.
+          final fallbackAsset = AqariPropertyImage.specMatchedAsset(
+            unitId: unitId + i,
+            unitType: draft.unitType,
+            title: title,
+          );
+          try {
+            await insertRow('unit_images', {
+              'unit_id': unitId,
+              'image_url': fallbackAsset,
+            });
+          } catch (_) {}
+          persistedDbUrls.add(fallbackAsset);
+        }
       }
 
       try {
@@ -1285,7 +1441,7 @@ class AqariSupabaseService {
     }
 
     final finalGallery =
-        persistedDbUrls.any((u) => u.startsWith('http'))
+        persistedDbUrls.any((u) => u.startsWith('http') || u.startsWith('data:image/'))
             ? persistedDbUrls
             : localUrls;
 
@@ -1555,12 +1711,59 @@ class AqariSupabaseService {
     }
   }
 
-  /// Updates user's full name and optional phone in `public.users` & `user_phones`.
+  /// Updates user's full name, phone, avatar & profile metadata in `public.users`,
+  /// `user_phones`, Storage, and Supabase Auth `user_metadata`.
   Future<void> updateUserProfile({
     required String fullName,
     String? phone,
+    String? city,
+    String? gender,
+    String? dob,
+    Uint8List? avatarBytes,
+    bool photoRemoved = false,
   }) async {
-    AqariAppState.instance.setUserProfile(fullName: fullName, phone: phone);
+    String? uploadedAvatarUrl;
+    if (!photoRemoved &&
+        avatarBytes != null &&
+        avatarBytes.isNotEmpty &&
+        isConfigured &&
+        isSignedIn) {
+      final path =
+          'avatar_${_currentUserId ?? _currentAuthUid ?? 'u'}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      for (final bucket in const ['avatars', 'property-images', 'public']) {
+        try {
+          final res = await http
+              .post(
+                Uri.parse('${SupabaseConfig.supabaseUrl}/storage/v1/object/$bucket/$path'),
+                headers: {
+                  'apikey': SupabaseConfig.supabaseAnonKey,
+                  'Authorization':
+                      'Bearer ${_accessToken ?? SupabaseConfig.supabaseAnonKey}',
+                  'Content-Type': 'image/jpeg',
+                  'x-upsert': 'true',
+                },
+                body: avatarBytes,
+              )
+              .timeout(const Duration(seconds: 12));
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            uploadedAvatarUrl =
+                '${SupabaseConfig.supabaseUrl}/storage/v1/object/public/$bucket/$path';
+            break;
+          }
+        } catch (_) {}
+      }
+    }
+
+    AqariAppState.instance.setUserProfile(
+      fullName: fullName,
+      phone: phone,
+      city: city,
+      gender: gender,
+      dob: dob,
+      avatarUrl: uploadedAvatarUrl,
+      photoRemoved: photoRemoved,
+    );
+
     if (isConfigured && isSignedIn && _currentAuthUid != null) {
       try {
         await updateRows(
@@ -1568,10 +1771,48 @@ class AqariSupabaseService {
           filterQuery: 'auth_uid=eq.$_currentAuthUid',
           values: {'full_name': fullName.trim()},
         );
-        if (phone != null && phone.trim().isNotEmpty) {
-          await saveUserPhone(phone.trim(), replaceExisting: true);
+      } catch (_) {}
+      // Optional columns (if AQARI_Storage_And_Fixes.sql has been applied)
+      try {
+        final extPatch = <String, dynamic>{
+          if (city != null) 'city': city,
+          if (gender != null) 'gender': gender,
+          if (dob != null) 'date_of_birth': dob,
+          if (photoRemoved) 'avatar_url': null else if (uploadedAvatarUrl != null) 'avatar_url': uploadedAvatarUrl,
+        };
+        if (extPatch.isNotEmpty) {
+          await updateRows(
+            'users',
+            filterQuery: 'auth_uid=eq.$_currentAuthUid',
+            values: extPatch,
+          );
         }
       } catch (_) {}
+      if (phone != null && phone.trim().isNotEmpty) {
+        await saveUserPhone(phone.trim(), replaceExisting: true);
+      }
+      // Persist extended profile into Supabase Auth user_metadata as universal sync fallback.
+      try {
+        await _request(
+          'PUT',
+          '${SupabaseConfig.authBaseUrl}/user',
+          body: {
+            'data': {
+              'full_name': fullName.trim(),
+              if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+              if (city != null) 'city': city,
+              if (gender != null) 'gender': gender,
+              if (dob != null) 'dob': dob,
+              'photo_removed': photoRemoved,
+              if (photoRemoved)
+                'avatar_url': ''
+              else if (uploadedAvatarUrl != null)
+                'avatar_url': uploadedAvatarUrl,
+            },
+          },
+        );
+      } catch (_) {}
+      await _persistAuthTokens();
     }
   }
 
@@ -1602,6 +1843,10 @@ class AqariSupabaseService {
     final token = res['access_token'];
     if (token is String && token.isNotEmpty) {
       _accessToken = token;
+    }
+    final refresh = res['refresh_token'];
+    if (refresh is String && refresh.isNotEmpty) {
+      _refreshToken = refresh;
     }
     final user = res['user'];
     if (user is Map<String, dynamic>) {

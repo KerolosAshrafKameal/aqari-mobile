@@ -27,8 +27,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ? _nameParts.sublist(1).join(' ')
         : '',
   );
-  final TextEditingController _dobCtrl = TextEditingController(
-    text: '14 / 08 / 1984',
+  late final TextEditingController _dobCtrl = TextEditingController(
+    text: AqariAppState.instance.currentUserDob,
   );
   late final TextEditingController _emailCtrl = TextEditingController(
     text: AqariAppState.instance.currentUserEmail,
@@ -37,8 +37,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     text: _stripEgyptPrefix(AqariAppState.instance.currentUserPhone),
   );
 
-  String _gender = 'Male';
-  String _city = 'Cairo';
+  late String _gender = AqariAppState.instance.currentUserGender.isNotEmpty
+      ? AqariAppState.instance.currentUserGender
+      : 'Male';
+  late String _city = AqariAppState.instance.currentUserCity.isNotEmpty
+      ? AqariAppState.instance.currentUserCity
+      : 'Cairo';
   String _language = AqariAppState.instance.isArabic ? 'Arabic (Egypt)' : 'English (UK)';
   Uint8List? _draftPhotoBytes = AqariAppState.instance.profilePhotoBytes;
   bool _draftPhotoRemoved = AqariAppState.instance.profilePhotoRemoved;
@@ -241,17 +245,31 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       AqariAppState.instance.setProfilePhoto(_draftPhotoBytes!);
     }
 
-    if (full.isNotEmpty) {
-      AqariAppState.instance.setUserProfile(
-        fullName: full,
-        phone: formattedPhone,
-        email: _emailCtrl.text.trim().isNotEmpty ? _emailCtrl.text.trim() : null,
-      );
-      await AqariSupabaseService.instance.updateUserProfile(
-        fullName: full,
-        phone: formattedPhone.isNotEmpty ? formattedPhone : null,
-      );
+    final dob = _dobCtrl.text.trim();
+    if (_language.startsWith('Arabic')) {
+      AqariAppState.instance.setLocale('ar');
+    } else if (_language.startsWith('English (UK)')) {
+      AqariAppState.instance.setLocale('en');
     }
+
+    AqariAppState.instance.setUserProfile(
+      fullName: full.isNotEmpty ? full : null,
+      phone: formattedPhone,
+      email: _emailCtrl.text.trim().isNotEmpty ? _emailCtrl.text.trim() : null,
+      city: _city,
+      gender: _gender,
+      dob: dob,
+      photoRemoved: _draftPhotoRemoved,
+    );
+    await AqariSupabaseService.instance.updateUserProfile(
+      fullName: full.isNotEmpty ? full : AqariAppState.instance.displayName,
+      phone: formattedPhone.isNotEmpty ? formattedPhone : null,
+      city: _city,
+      gender: _gender,
+      dob: dob,
+      avatarBytes: _draftPhotoRemoved ? null : _draftPhotoBytes,
+      photoRemoved: _draftPhotoRemoved,
+    );
     if (!mounted) return;
     setState(() => _isSaving = false);
     ScaffoldMessenger.of(context)

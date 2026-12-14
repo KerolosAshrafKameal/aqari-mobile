@@ -82,8 +82,8 @@ class _PropertyPhotosMediaScreenState extends State<PropertyPhotosMediaScreen> {
     setState(() => _picking = true);
     try {
       final files = await _picker.pickMultiImage(
-        imageQuality: 78,
-        maxWidth: 1600,
+        imageQuality: 72,
+        maxWidth: 1024,
       );
       if (!mounted) return;
       if (files.isEmpty) {

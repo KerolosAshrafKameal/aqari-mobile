@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -2067,5 +2068,80 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  test('Chatbot NLU answers vary per question & never dump static fallback on unrelated queries (EN & AR)', () async {
+    final st = AqariAppState.instance;
+    st.setLocale('ar');
+
+    final greetingReply = await AqariAiChatService.instance.sendMessageWithFallback(
+      history: const [],
+      userMessage: 'السلام عليكم',
+      isArabic: true,
+    );
+    expect(greetingReply, contains('مساعد عقاري'));
+
+    final roleReply = await AqariAiChatService.instance.sendMessageWithFallback(
+      history: const [],
+      userMessage: 'ما هي صلاحيات الحساب الموحد للمشتري ومالك العقار؟',
+      isArabic: true,
+    );
+    expect(roleReply, contains('الحساب الموحد'));
+    expect(roleReply, isNot(contains('جناح سكني مفروش')));
+
+    final compareReply = await AqariAiChatService.instance.sendMessageWithFallback(
+      history: const [],
+      userMessage: 'Compare New Cairo vs Sheikh Zayed EGP/m² benchmarks',
+      isArabic: false,
+    );
+    expect(compareReply, contains('New Cairo'));
+    expect(compareReply, contains('Sheikh Zayed'));
+
+    final noMatchReply = await AqariAiChatService.instance.sendMessageWithFallback(
+      history: const [],
+      userMessage: 'عايز شقة في المريخ',
+      isArabic: true,
+    );
+    expect(noMatchReply, contains('لم أجد عقارات مطابقة'));
+    expect(noMatchReply, isNot(contains('8,500,000')));
+  });
+
+  test('Profile edits, photo bytes, role & favorites persist across app restarts via SharedPreferences', () async {
+    SharedPreferences.setMockInitialValues({});
+    final st = AqariAppState.instance;
+    st.clearUserSession();
+
+    st.setUserProfile(
+      fullName: 'Kerolos Ashraf',
+      email: 'kerolosaashraf1000@gmail.com',
+      phone: '+20 1274269853',
+      city: 'Alexandria',
+      gender: 'Male',
+      dob: '01 / 01 / 2000',
+      dbLockedRole: 'investor',
+      dbUserId: 77,
+    );
+    st.setProfilePhoto(Uint8List.fromList([137, 80, 78, 71, 13, 10]));
+    st.toggleFavoriteLocal(99);
+    await st.persistSessionState();
+    final prefs = await SharedPreferences.getInstance();
+    final savedSnapshot = prefs.getString('aqari_user_session_v1');
+    expect(savedSnapshot, isNotNull);
+
+    // Simulate cold app restart (memory cleared, disk snapshot intact)
+    st.clearUserSession();
+    await Future<void>.delayed(Duration.zero);
+    await prefs.setString('aqari_user_session_v1', savedSnapshot!);
+
+    await st.initFromStorage();
+    expect(st.currentUserName, 'Kerolos Ashraf');
+    expect(st.currentUserEmail, 'kerolosaashraf1000@gmail.com');
+    expect(st.currentUserPhone, '+20 1274269853');
+    expect(st.currentUserCity, 'Alexandria');
+    expect(st.currentUserDob, '01 / 01 / 2000');
+    expect(st.lockedRole, 'investor');
+    expect(st.profilePhotoBytes, isNotNull);
+    expect(st.profilePhotoBytes!.length, 6);
+    expect(st.favoriteUnitIds.contains(99), isTrue);
   });
 }

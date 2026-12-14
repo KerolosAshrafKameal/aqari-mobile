@@ -34,6 +34,8 @@ class AqariAppState extends ChangeNotifier {
   static final AqariAppState instance = AqariAppState._();
 
   static const String _localePrefKey = 'aqari_preferred_locale';
+  static const String _sessionPrefKey = 'aqari_user_session_v1';
+  int _sessionPersistGen = 0;
 
   String _locale = 'en';
   bool _hasExplicitLocale = false;
@@ -42,6 +44,9 @@ class AqariAppState extends ChangeNotifier {
   String currentUserEmail = '';
   String currentUserPhone = '';
   String currentUserAvatarUrl = '';
+  String currentUserCity = 'Cairo';
+  String currentUserGender = 'Male';
+  String currentUserDob = '';
   String pendingRecoveryEmail = '';
   String lastRegisteredEmail = '';
   int? currentDbUserId;
@@ -177,6 +182,150 @@ class AqariAppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Restores saved user profile, avatar photo, role, favorites, watchlist,
+  /// saved calculations and settings from SharedPreferences on app launch.
+  Future<void> initFromStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_sessionPrefKey);
+      if (raw == null || raw.isEmpty) return;
+      final data = jsonDecode(raw);
+      if (data is! Map<String, dynamic>) return;
+
+      final savedName = data['fullName']?.toString() ?? '';
+      final savedEmail = data['email']?.toString() ?? '';
+      final savedPhone = data['phone']?.toString() ?? '';
+      final savedAvatar = data['avatarUrl']?.toString() ?? '';
+      final savedCity = data['city']?.toString() ?? '';
+      final savedGender = data['gender']?.toString() ?? '';
+      final savedDob = data['dob']?.toString() ?? '';
+      final savedLastEmail = data['lastRegisteredEmail']?.toString() ?? '';
+      final savedRole = data['lockedRole']?.toString();
+
+      if (savedName.isNotEmpty) currentUserName = savedName;
+      if (savedEmail.isNotEmpty) currentUserEmail = savedEmail;
+      if (savedPhone.isNotEmpty) currentUserPhone = savedPhone;
+      if (savedAvatar.isNotEmpty) currentUserAvatarUrl = savedAvatar;
+      if (savedCity.isNotEmpty) currentUserCity = savedCity;
+      if (savedGender.isNotEmpty) currentUserGender = savedGender;
+      if (savedDob.isNotEmpty) currentUserDob = savedDob;
+      if (savedLastEmail.isNotEmpty) lastRegisteredEmail = savedLastEmail;
+      if (savedRole == 'investor' || savedRole == 'buyer_owner') {
+        _lockedRole = savedRole;
+      }
+      if (data['dbUserId'] is num) {
+        currentDbUserId = (data['dbUserId'] as num).toInt();
+      }
+      if (data['sellerId'] is num) {
+        currentSellerId = (data['sellerId'] as num).toInt();
+      }
+      profilePhotoRemoved = data['profilePhotoRemoved'] == true;
+      final b64 = data['photoBase64']?.toString() ?? '';
+      if (!profilePhotoRemoved && b64.isNotEmpty) {
+        try {
+          profilePhotoBytes = base64Decode(b64);
+        } catch (_) {}
+      }
+      if (data['uiDensity'] is String && (data['uiDensity'] as String).isNotEmpty) {
+        uiDensity = data['uiDensity'] as String;
+      }
+      if (data['notifRecommendations'] is bool) {
+        notifRecommendations = data['notifRecommendations'] as bool;
+      }
+      if (data['notifNewMatching'] is bool) {
+        notifNewMatching = data['notifNewMatching'] as bool;
+      }
+      if (data['notifPriceUpdates'] is bool) {
+        notifPriceUpdates = data['notifPriceUpdates'] as bool;
+      }
+      if (data['notifViewingReminders'] is bool) {
+        notifViewingReminders = data['notifViewingReminders'] as bool;
+      }
+      if (data['favorites'] is List) {
+        favoriteUnitIds
+          ..clear()
+          ..addAll((data['favorites'] as List).whereType<num>().map((e) => e.toInt()));
+      }
+      if (data['watchlist'] is List) {
+        watchlistUnitIds
+          ..clear()
+          ..addAll((data['watchlist'] as List).whereType<num>().map((e) => e.toInt()));
+      }
+      if (data['savedCalculations'] is List) {
+        final restoredCalcs = <AqariSavedCalculation>[];
+        for (final item in data['savedCalculations'] as List) {
+          if (item is Map<String, dynamic>) {
+            restoredCalcs.add(
+              AqariSavedCalculation(
+                id: item['id']?.toString() ?? 'calc',
+                kind: item['kind']?.toString() ?? 'roi',
+                title: item['title']?.toString() ?? '',
+                titleAr: item['titleAr']?.toString() ?? '',
+                summary: item['summary']?.toString() ?? '',
+                summaryAr: item['summaryAr']?.toString() ?? '',
+                primaryValue: item['primaryValue']?.toString() ?? '',
+              ),
+            );
+          }
+        }
+        if (restoredCalcs.isNotEmpty) {
+          savedCalculations
+            ..clear()
+            ..addAll(restoredCalcs);
+        }
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> persistSessionState() async {
+    final gen = ++_sessionPersistGen;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_sessionPersistGen != gen) return;
+      String? photoB64;
+      if (!profilePhotoRemoved &&
+          profilePhotoBytes != null &&
+          profilePhotoBytes!.length <= 500000) {
+        photoB64 = base64Encode(profilePhotoBytes!);
+      }
+      final payload = {
+        'fullName': currentUserName,
+        'email': currentUserEmail,
+        'phone': currentUserPhone,
+        'avatarUrl': currentUserAvatarUrl,
+        'city': currentUserCity,
+        'gender': currentUserGender,
+        'dob': currentUserDob,
+        'lastRegisteredEmail': lastRegisteredEmail,
+        'lockedRole': _lockedRole,
+        'dbUserId': currentDbUserId,
+        'sellerId': currentSellerId,
+        'profilePhotoRemoved': profilePhotoRemoved,
+        if (photoB64 != null) 'photoBase64': photoB64,
+        'uiDensity': uiDensity,
+        'notifRecommendations': notifRecommendations,
+        'notifNewMatching': notifNewMatching,
+        'notifPriceUpdates': notifPriceUpdates,
+        'notifViewingReminders': notifViewingReminders,
+        'favorites': favoriteUnitIds.toList(),
+        'watchlist': watchlistUnitIds.toList(),
+        'savedCalculations': savedCalculations
+            .map((c) => {
+                  'id': c.id,
+                  'kind': c.kind,
+                  'title': c.title,
+                  'titleAr': c.titleAr,
+                  'summary': c.summary,
+                  'summaryAr': c.summaryAr,
+                  'primaryValue': c.primaryValue,
+                })
+            .toList(),
+      };
+      await prefs.setString(_sessionPrefKey, jsonEncode(payload));
+    } catch (_) {}
+  }
+
   Future<void> _saveLocalePref(String normalized) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -198,12 +347,14 @@ class AqariAppState extends ChangeNotifier {
   void lockRole(String role) {
     if (_lockedRole != null) return;
     _lockedRole = role == 'investor' ? 'investor' : 'buyer_owner';
+    persistSessionState();
     notifyListeners();
   }
 
   /// Resets session lock only when signing out or creating a new account.
   void resetSessionRole() {
     _lockedRole = null;
+    persistSessionState();
     notifyListeners();
   }
 
@@ -212,9 +363,13 @@ class AqariAppState extends ChangeNotifier {
     String? email,
     String? phone,
     String? avatarUrl,
+    String? city,
+    String? gender,
+    String? dob,
     int? dbUserId,
     String? dbLockedRole,
     String? preferredLocale,
+    bool? photoRemoved,
   }) {
     if (fullName != null && fullName.trim().isNotEmpty) {
       currentUserName = fullName.trim();
@@ -225,8 +380,24 @@ class AqariAppState extends ChangeNotifier {
     if (phone != null) {
       currentUserPhone = phone.trim();
     }
-    if (avatarUrl != null && avatarUrl.trim().isNotEmpty) {
+    if (photoRemoved != null) {
+      profilePhotoRemoved = photoRemoved;
+      if (photoRemoved) {
+        profilePhotoBytes = null;
+        currentUserAvatarUrl = '';
+      }
+    }
+    if (avatarUrl != null && avatarUrl.trim().isNotEmpty && !profilePhotoRemoved) {
       currentUserAvatarUrl = avatarUrl.trim();
+    }
+    if (city != null && city.trim().isNotEmpty) {
+      currentUserCity = city.trim();
+    }
+    if (gender != null && gender.trim().isNotEmpty) {
+      currentUserGender = gender.trim();
+    }
+    if (dob != null) {
+      currentUserDob = dob.trim();
     }
     if (dbUserId != null) {
       currentDbUserId = dbUserId;
@@ -240,12 +411,14 @@ class AqariAppState extends ChangeNotifier {
       _locale = preferredLocale!;
       _saveLocalePref(_locale);
     }
+    persistSessionState();
     notifyListeners();
   }
 
   void setProfilePhoto(Uint8List bytes) {
     profilePhotoBytes = bytes;
     profilePhotoRemoved = false;
+    persistSessionState();
     notifyListeners();
   }
 
@@ -253,20 +426,32 @@ class AqariAppState extends ChangeNotifier {
     profilePhotoBytes = null;
     currentUserAvatarUrl = '';
     profilePhotoRemoved = true;
+    persistSessionState();
     notifyListeners();
   }
 
   void clearUserSession() {
+    final gen = ++_sessionPersistGen;
     _lockedRole = null;
     currentUserName = '';
     currentUserEmail = '';
     currentUserPhone = '';
     currentUserAvatarUrl = '';
+    currentUserCity = 'Cairo';
+    currentUserGender = 'Male';
+    currentUserDob = '';
     pendingRecoveryEmail = '';
     currentDbUserId = null;
     currentSellerId = null;
     profilePhotoBytes = null;
     profilePhotoRemoved = false;
+    try {
+      SharedPreferences.getInstance().then((p) {
+        if (_sessionPersistGen == gen) {
+          p.remove(_sessionPrefKey);
+        }
+      });
+    } catch (_) {}
     notifyListeners();
   }
 
@@ -326,6 +511,7 @@ class AqariAppState extends ChangeNotifier {
     } else {
       favoriteUnitIds.add(unitId);
     }
+    persistSessionState();
     notifyListeners();
   }
 
@@ -335,6 +521,7 @@ class AqariAppState extends ChangeNotifier {
     } else {
       watchlistUnitIds.add(unitId);
     }
+    persistSessionState();
     notifyListeners();
   }
 
@@ -522,6 +709,7 @@ class AqariAppState extends ChangeNotifier {
 
   void saveCalculation(AqariSavedCalculation calc) {
     savedCalculations.insert(0, calc);
+    persistSessionState();
     notifyListeners();
   }
 
@@ -640,6 +828,9 @@ class AqariAppState extends ChangeNotifier {
     });
     return out.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
+
+  static List<String> expandTokenSynonyms(String token) =>
+      _expandTokenSynonyms(token);
 
   static List<String> _expandTokenSynonyms(String token) {
     final t = normalizeArabic(token);
