@@ -236,6 +236,12 @@ class AqariAiChatService {
     required String userMessage,
     required bool isArabic,
   }) async {
+    if (AqariAiConfig.openRouterApiKey.trim().isEmpty) {
+      return _buildLocalDbFallbackReply(
+        userMessage: userMessage,
+        isArabic: isArabic,
+      );
+    }
     try {
       return await sendMessage(
         history: history,

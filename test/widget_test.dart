@@ -74,7 +74,11 @@ void main() {
 
   test('OpenRouter AI config specifies model variable & DB knowledge files', () {
     expect(AqariAiConfig.openRouterModel, 'nvidia/nemotron-3-ultra-550b-a55b:free');
-    expect(AqariAiConfig.openRouterApiKey.startsWith('sk-or-v1-'), isTrue);
+    expect(
+      AqariAiConfig.openRouterApiKey.isEmpty ||
+          AqariAiConfig.openRouterApiKey.startsWith('sk-or-v1-'),
+      isTrue,
+    );
     expect(
       AqariAiConfig.knowledgeFiles.any((f) => f.fileName == 'aqari_system_database.md'),
       isTrue,

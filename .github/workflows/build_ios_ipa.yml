@@ -25,7 +25,12 @@ jobs:
         run: flutter pub get
 
       - name: Build iOS release (unsigned)
-        run: flutter build ios --release --no-codesign
+        run: |
+          if [ -n "${{ secrets.OPENROUTER_API_KEY }}" ]; then
+            flutter build ios --release --no-codesign --dart-define=OPENROUTER_API_KEY="${{ secrets.OPENROUTER_API_KEY }}"
+          else
+            flutter build ios --release --no-codesign
+          fi
 
       - name: Package IPA
         run: |

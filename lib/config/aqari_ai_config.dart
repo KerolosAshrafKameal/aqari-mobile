@@ -23,9 +23,11 @@ class AqariAiConfig {
   static const String openRouterBaseUrl =
       'https://openrouter.ai/api/v1/chat/completions';
 
-  /// OpenRouter API Key
-  static const String openRouterApiKey =
-      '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';
+  /// OpenRouter API Key (injected at build time via `--dart-define=OPENROUTER_API_KEY=...`)
+  static const String openRouterApiKey = String.fromEnvironment(
+    'OPENROUTER_API_KEY',
+    defaultValue: '',
+  );
 
   /// Active OpenRouter Model Variable (change this anytime to switch models)
   static String openRouterModel = 'nvidia/nemotron-3-ultra-550b-a55b:free';
