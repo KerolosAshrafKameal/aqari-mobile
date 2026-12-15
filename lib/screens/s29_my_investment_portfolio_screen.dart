@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../routes/aqari_route_names.dart';
+import '../services/aqari_supabase_service.dart';
 import '../state/aqari_app_state.dart';
 import '../theme/aqari_theme.dart';
 import '../widgets/aqari_bottom_nav.dart';
@@ -17,6 +18,25 @@ class MyInvestmentPortfolioScreen extends StatefulWidget {
 class _MyInvestmentPortfolioScreenState
     extends State<MyInvestmentPortfolioScreen> {
   String _selectedRange = '1Y';
+
+  @override
+  void initState() {
+    super.initState();
+    AqariAppState.instance.addListener(_onStateChanged);
+    Future.microtask(
+      () => AqariSupabaseService.instance.loadCatalogAndUserData(),
+    );
+  }
+
+  void _onStateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    AqariAppState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
 
   String _rangeLabel(String key) {
     switch (key) {
@@ -578,7 +598,10 @@ class _MyInvestmentPortfolioScreenState
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        tr('Active Holdings (3)', 'الأصول النشطة (3)'),
+                        tr(
+                          'Active Holdings (${3 + AqariAppState.instance.myInvestments.length})',
+                          'الأصول النشطة (${3 + AqariAppState.instance.myInvestments.length})',
+                        ),
                         style: AqariTypography.headlineSm.copyWith(
                           color: AqariColors.onSurface,
                         ),
@@ -592,6 +615,61 @@ class _MyInvestmentPortfolioScreenState
                     ],
                   ),
                   const SizedBox(height: 10),
+                  for (final iv in AqariAppState.instance.myInvestments) ...[
+                    () {
+                      final st = (iv['status'] ?? 'pending').toString();
+                      final uMap = iv['units'] as Map?;
+                      final titleEn = (uMap?['title'] ??
+                              'Investment #${iv['investment_id'] ?? ''}')
+                          .toString();
+                      final titleAr = (uMap?['title_ar'] ??
+                              uMap?['title'] ??
+                              'استثمار #${iv['investment_id'] ?? ''}')
+                          .toString();
+                      final amt =
+                          (iv['amount_invested'] as num?)?.toDouble() ?? 0;
+                      final cur =
+                          (iv['current_valuation'] as num?)?.toDouble() ??
+                              (amt * 1.12);
+                      final profit =
+                          (iv['profit_amount'] as num?)?.toDouble() ?? 0;
+                      final badgeTxt = switch (st) {
+                        'active' => tr('✓ Admin Approved', '✓ معتمد من الأدمن'),
+                        'completed' => tr('✓ Completed', '✓ مكتمل'),
+                        'cancelled' || 'rejected' => tr('✕ Declined', '✕ مرفوض'),
+                        _ => tr('⏳ Pending Admin Review', '⏳ بانتظار مراجعة الأدمن'),
+                      };
+                      final statusTxt = switch (st) {
+                        'active' => tr('Active', 'نشط ومعتمد'),
+                        'completed' => tr('Completed', 'مكتمل'),
+                        'cancelled' || 'rejected' => tr('Declined', 'مرفوض'),
+                        _ => tr('Pending', 'قيد المراجعة'),
+                      };
+                      return _HoldingCard(
+                        badge: badgeTxt,
+                        status: statusTxt,
+                        loc: tr(
+                          '${uMap?['unit_type'] ?? 'Property'} • Request #${iv['investment_id'] ?? ''}',
+                          '${uMap?['unit_type'] ?? 'عقار'} • طلب #${iv['investment_id'] ?? ''}',
+                        ),
+                        title: tr(titleEn, titleAr),
+                        purchasePrice: tr(
+                          '${amt.round()} EGP',
+                          '${amt.round()} ج.م',
+                        ),
+                        currentVal: tr(
+                          '${cur.round()} EGP',
+                          '${cur.round()} ج.م',
+                        ),
+                        rent: profit > 0
+                            ? tr('${profit.round()} EGP profit', '${profit.round()} ج.م ربح')
+                            : tr('Live DB Synced', 'متزامن مع قاعدة البيانات'),
+                        yieldStr: tr('12.0% Est. Yield', '12.0% عائد متوقع'),
+                        due: statusTxt,
+                      );
+                    }(),
+                    const SizedBox(height: 12),
+                  ],
                   _HoldingCard(
                     badge: tr('✓ AQARI Escrow Verified', '✓ موثّق عبر ضمان عقاري'),
                     status: tr('Leased', 'مؤجّر'),

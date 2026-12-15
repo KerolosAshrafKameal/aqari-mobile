@@ -432,9 +432,34 @@ class _InvestorDashboardScreenState extends State<InvestorDashboardScreen> {
                           ),
                           _InvKpiCard(
                             icon: Icons.account_balance_wallet_outlined,
-                            badge: tr('Cost Basis', 'تكلفة الشراء'),
+                            badge: AqariAppState.instance.myInvestments.isNotEmpty
+                                ? tr(
+                                    '${AqariAppState.instance.myInvestments.length} DB Requests',
+                                    '${AqariAppState.instance.myInvestments.length} طلبات مسجلة',
+                                  )
+                                : tr('Cost Basis', 'تكلفة الشراء'),
                             label: tr('Capital Invested', 'رأس المال المستثمر'),
-                            value: tr('38.50M EGP', '38.50م ج.م'),
+                            value: () {
+                              final liveActiveSum = AqariAppState
+                                  .instance
+                                  .myInvestments
+                                  .where((iv) =>
+                                      iv['status'] == 'active' ||
+                                      iv['status'] == 'completed')
+                                  .fold<double>(
+                                    0,
+                                    (sum, iv) =>
+                                        sum +
+                                        ((iv['amount_invested'] as num?)
+                                                ?.toDouble() ??
+                                            0),
+                                  );
+                              final totalM = 38.50 + (liveActiveSum / 1000000);
+                              return tr(
+                                '${totalM.toStringAsFixed(2)}M EGP',
+                                '${totalM.toStringAsFixed(2)}م ج.م',
+                              );
+                            }(),
                           ),
                           _InvKpiCard(
                             icon: Icons.payments_outlined,
@@ -676,6 +701,49 @@ class _InvestorDashboardScreenState extends State<InvestorDashboardScreen> {
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       children: [
+                        for (final iv in AqariAppState.instance.myInvestments) ...[
+                          () {
+                            final st = (iv['status'] ?? 'pending').toString();
+                            final uMap = iv['units'] as Map?;
+                            final titleEn = (uMap?['title'] ??
+                                    'Investment #${iv['investment_id'] ?? ''}')
+                                .toString();
+                            final titleAr = (uMap?['title_ar'] ??
+                                    uMap?['title'] ??
+                                    'استثمار #${iv['investment_id'] ?? ''}')
+                                .toString();
+                            final amt =
+                                (iv['amount_invested'] as num?)?.toDouble() ?? 0;
+                            final cur =
+                                (iv['current_valuation'] as num?)?.toDouble() ??
+                                    (amt * 1.12);
+                            final statusLabel = switch (st) {
+                              'active' => tr('Active & Approved ✓', 'نشط ومعتمد ✓'),
+                              'completed' => tr('Completed ✓', 'مكتمل ✓'),
+                              'cancelled' || 'rejected' => tr('Declined', 'مرفوض'),
+                              _ => tr('Pending Admin', 'بانتظار الأدمن'),
+                            };
+                            return _AssetCard(
+                              region: tr('AQARI Live DB', 'قاعدة بيانات عقاري'),
+                              status: statusLabel,
+                              title: tr(titleEn, titleAr),
+                              sub: tr(
+                                '${uMap?['unit_type'] ?? 'Property'} • Request #${iv['investment_id'] ?? ''}',
+                                '${uMap?['unit_type'] ?? 'عقار'} • طلب #${iv['investment_id'] ?? ''}',
+                              ),
+                              invested: tr(
+                                '${amt.round()} EGP',
+                                '${amt.round()} ج.م',
+                              ),
+                              current: tr(
+                                '${cur.round()} EGP',
+                                '${cur.round()} ج.م',
+                              ),
+                              yieldTxt: tr('12.0% Est. ROI', '12.0% عائد متوقع'),
+                            );
+                          }(),
+                          const SizedBox(width: 12),
+                        ],
                         _AssetCard(
                           region: tr('Sheikh Zayed, Giza', 'الشيخ زايد، الجيزة'),
                           status: tr('Leased (140k/mo)', 'مؤجرة (140ألف/شهر)'),

@@ -2497,5 +2497,47 @@ void main() {
     await tester.pumpAndSettle();
     final saveTxt = tester.widget<Text>(find.text('حفظ التعديلات'));
     expect(saveTxt.style?.color, Colors.white);
+
+    // Live DB investments render in InvestorDashboard (s25) & MyInvestmentPortfolio (s29)
+    st.setMyInvestmentsFromDb([
+      {
+        'investment_id': 777,
+        'investor_user_id': 1,
+        'unit_id': 10,
+        'amount_invested': 500000,
+        'current_valuation': 560000,
+        'profit_amount': 60000,
+        'status': 'active',
+        'units': {
+          'title': 'Mivida Investment Loft',
+          'title_ar': 'لوفت استثماري بميفيدا',
+          'unit_type': 'Apartment',
+        },
+      },
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('s25_live_investments'),
+        routes: AqariRoutes.routes,
+        home: const InvestorDashboardScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('لوفت استثماري بميفيدا'), findsOneWidget);
+    expect(find.text('نشط ومعتمد ✓'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('s29_live_investments'),
+        routes: AqariRoutes.routes,
+        home: AqariRoutes.routes[AqariRouteNames.myInvestmentPortfolio]!(
+          tester.element(find.byType(MaterialApp)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('لوفت استثماري بميفيدا'), findsOneWidget);
+    expect(find.text('✓ معتمد من الأدمن'), findsOneWidget);
   });
 }
