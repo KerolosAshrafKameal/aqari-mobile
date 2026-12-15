@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/aqari_models.dart';
 import '../routes/aqari_route_names.dart';
 import '../services/aqari_dataset_locations.dart';
 import '../services/aqari_supabase_service.dart';
 import '../state/aqari_app_state.dart';
 import '../theme/aqari_theme.dart';
+import '../utils/aqari_numeric_validator.dart';
 import '../widgets/aqari_interactive_map_sheet.dart';
 import '../widgets/aqari_profile_avatar.dart';
 import '../widgets/aqari_property_image.dart';
@@ -19,6 +21,147 @@ class PropertyDetailsScreen extends StatefulWidget {
 class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
   bool _overviewExpanded = false;
   int _selectedThumb = 0;
+
+  Future<void> _openInvestModal(AqariUnit unit) async {
+    final defaultAmt = unit.downPayment > 0
+        ? unit.downPayment.round()
+        : (unit.listedPrice * 0.2).round();
+    final amtCtrl = TextEditingController(text: '$defaultAmt');
+    String? err;
+    bool submitting = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AqariColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr('Submit Investment Request', 'تقديم طلب استثمار'),
+                style: AqariTypography.headlineSm.copyWith(
+                  color: AqariColors.primary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                unit.localizedTitle,
+                style: AqariTypography.bodySm.copyWith(
+                  color: AqariColors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: amtCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (v) {
+                  setModalState(() {
+                    err = AqariNumericValidator.validateNumberText(
+                      v,
+                      allowDecimal: false,
+                      min: 50000,
+                    );
+                  });
+                },
+                decoration: InputDecoration(
+                  labelText: tr('Investment Amount (EGP)', 'مبلغ الاستثمار (ج.م)'),
+                  errorText: err,
+                  filled: true,
+                  fillColor: AqariColors.surfaceContainerLow,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AqariColors.secondary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          final vErr = AqariNumericValidator.validateNumberText(
+                            amtCtrl.text,
+                            allowDecimal: false,
+                            min: 50000,
+                          );
+                          if (vErr != null) {
+                            setModalState(() => err = vErr);
+                            return;
+                          }
+                          final parsed = AqariNumericValidator.parseStrictDouble(
+                                amtCtrl.text,
+                              ) ??
+                              defaultAmt.toDouble();
+                          setModalState(() => submitting = true);
+                          try {
+                            await AqariSupabaseService.instance
+                                .submitInvestmentRequest(
+                              unit: unit,
+                              amountEgp: parsed,
+                            );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    tr(
+                                      'Investment request sent to Admin for review!',
+                                      'تم إرسال طلب الاستثمار للأدمن للمراجعة!',
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            setModalState(() {
+                              submitting = false;
+                              err = e.toString();
+                            });
+                          }
+                        },
+                  child: submitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          tr('Confirm Investment Request', 'تأكيد طلب الاستثمار'),
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    amtCtrl.dispose();
+  }
 
   List<String> _resolvedGalleryFor(AqariUnit unit) {
     final result = <String>[];
@@ -981,12 +1124,43 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                         ).pushNamed(AqariRouteNames.schedulePropertyViewing);
                       },
                       icon: const Icon(Icons.calendar_today, size: 16),
-                      label: Text(
-                        tr('Schedule Tour', 'حجز معاينة'),
-                        style: const TextStyle(fontSize: 13),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          tr('Schedule Tour', 'حجز معاينة'),
+                          style: const TextStyle(fontSize: 13),
+                        ),
                       ),
                     ),
                   ),
+                  if (AqariAppState.instance.isInvestor) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AqariColors.secondary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => _openInvestModal(unit),
+                        icon: const Icon(Icons.trending_up, size: 16),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            tr('Invest Now', 'طلب استثمار'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

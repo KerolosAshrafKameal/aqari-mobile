@@ -2476,5 +2476,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('طلب استثمار'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('s43_investor_has_invest_btn'),
+        routes: AqariRoutes.routes,
+        home: const PropertyDetailsScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('طلب استثمار'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('s28_white_btn_text'),
+        routes: AqariRoutes.routes,
+        home: const ManagePropertyScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final saveTxt = tester.widget<Text>(find.text('حفظ التعديلات'));
+    expect(saveTxt.style?.color, Colors.white);
   });
 }

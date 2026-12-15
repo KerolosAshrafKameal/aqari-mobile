@@ -1080,7 +1080,9 @@ class _ManagePropertyScreenState extends State<ManagePropertyScreen> {
                           _saving
                               ? tr('Saving...', 'جارٍ الحفظ...')
                               : tr('Save Changes', 'حفظ التعديلات'),
-                          style: AqariTypography.labelLg,
+                          style: AqariTypography.labelLg.copyWith(
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),
