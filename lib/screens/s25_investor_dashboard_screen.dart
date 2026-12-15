@@ -133,20 +133,7 @@ class _InvestorDashboardScreenState extends State<InvestorDashboardScreen> {
                       ],
                     ),
                   ),
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pushNamed(
-                          AqariRouteNames.notificationsCenter,
-                        ),
-                        icon: const Icon(
-                          Icons.notifications_none,
-                          color: AqariColors.onSurfaceVariant,
-                        ),
-                      ),
-                      const AqariProfileAvatar(radius: 15),
-                    ],
-                  ),
+                  const AqariProfileAvatar(radius: 15),
                 ],
               ),
             ),

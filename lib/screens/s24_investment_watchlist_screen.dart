@@ -260,23 +260,7 @@ class _InvestmentWatchlistScreenState extends State<InvestmentWatchlistScreen> {
                       ),
                     ],
                   ),
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => _toast(
-                          tr(
-                            'No new watchlist alerts at this hour.',
-                            'لا توجد تنبيهات جديدة في قائمة المراقبة حالياً.',
-                          ),
-                        ),
-                        icon: const Icon(
-                          Icons.notifications_none,
-                          color: AqariColors.onSurfaceVariant,
-                        ),
-                      ),
-                      const AqariProfileAvatar(radius: 15),
-                    ],
-                  ),
+                  const AqariProfileAvatar(radius: 15),
                 ],
               ),
             ),
@@ -320,16 +304,6 @@ class _InvestmentWatchlistScreenState extends State<InvestmentWatchlistScreen> {
                       const SizedBox(width: 8),
                       Row(
                         children: [
-                          _MiniIconSquare(
-                            icon: Icons.notifications_active_outlined,
-                            onTap: () => _toast(
-                              tr(
-                                'Alert threshold set to >2% price drop.',
-                                'تم ضبط حد التنبيه على انخفاض السعر بأكثر من 2%.',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
                           _MiniIconSquare(
                             icon: Icons.file_download_outlined,
                             onTap: () => _toast(

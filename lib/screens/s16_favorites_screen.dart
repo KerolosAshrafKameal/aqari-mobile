@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/aqari_models.dart';
 import '../routes/aqari_route_names.dart';
 import '../services/aqari_supabase_service.dart';
 import '../state/aqari_app_state.dart';
@@ -17,7 +18,6 @@ class FavoritesScreen extends StatefulWidget {
 class _FavoritesScreenState extends State<FavoritesScreen> {
   String _selectedSort = 'Recently Saved';
   bool _multiSelectMode = true;
-  String _simState = 'Active';
   final Set<int> _selectedIds = {};
 
   final List<String> _sorts = const [
@@ -60,8 +60,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     return favUnits
         .map(
           (u) => {
+            'unit': u,
             'unitId': u.unitId,
             'id': u.unitId,
+            'imageUrl': u.imageUrl,
             'title': u.localizedTitle,
             'location': u.locationLabel,
             'price': '${u.formattedPriceEgp} ${tr('EGP', 'ج.م')}',
@@ -153,9 +155,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                       Row(
                         children: [
                           Text(
-                            _simState == 'Empty'
-                                ? tr('0 Saved Properties', '0 عقارات محفوظة')
-                                : tr('4 Saved Properties', '4 عقارات محفوظة'),
+                            tr(
+                              '${_items.length} Saved Properties',
+                              '${_items.length} عقارات محفوظة',
+                            ),
                             style: AqariTypography.headlineSm.copyWith(
                               color: AqariColors.primary,
                             ),
@@ -216,7 +219,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                   const SizedBox(height: 12),
 
                   // Multi-select Batch Bar
-                  if (_multiSelectMode && _simState == 'Active') ...[
+                  if (_multiSelectMode && _items.isNotEmpty) ...[
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -291,8 +294,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                     const SizedBox(height: 14),
                   ],
 
-                  // State simulator content
-                  if (_simState == 'Empty' || _items.isEmpty) ...[
+                  if (_items.isEmpty) ...[
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(28),
@@ -328,16 +330,6 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                         ],
                       ),
                     ),
-                  ] else if (_simState == 'Skeleton') ...[
-                    for (int i = 0; i < 3; i++)
-                      Container(
-                        height: 112,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: AqariColors.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
                   ] else ...[
                     ..._items.map((item) {
                       final int id = item['id'] as int;
@@ -385,6 +377,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(12),
                                   child: AqariPropertyImage(
+                                    unit: item['unit'] as AqariUnit?,
                                     unitId: id,
                                     unitType: (item['title'] ?? '').toString(),
                                     title: (item['title'] ?? '').toString(),
@@ -494,67 +487,6 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                     );
                     }),
                   ],
-
-                  const SizedBox(height: 10),
-                  // Interactive State Simulator
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AqariColors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tr('Interactive State Simulator', 'محاكي الحالات التفاعلي'),
-                          style: AqariTypography.labelMd.copyWith(
-                            color: AqariColors.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            _SimButton(
-                              label: tr('Active (4)', 'نشط (4)'),
-                              active: _simState == 'Active',
-                              onTap: () => setState(() => _simState = 'Active'),
-                            ),
-                            _SimButton(
-                              label: tr('Toggle Multi-Select', 'تبديل التحديد المتعدد'),
-                              active: _multiSelectMode,
-                              onTap: () => setState(
-                                () => _multiSelectMode = !_multiSelectMode,
-                              ),
-                            ),
-                            _SimButton(
-                              label: tr('Empty (0)', 'فارغ (0)'),
-                              active: _simState == 'Empty',
-                              onTap: () => setState(() => _simState = 'Empty'),
-                            ),
-                            _SimButton(
-                              label: tr('Loading Skeleton', 'هيكلة التحميل'),
-                              active: _simState == 'Skeleton',
-                              onTap: () =>
-                                  setState(() => _simState = 'Skeleton'),
-                            ),
-                            _SimButton(
-                              label: tr('Simulate Toast', 'محاكاة الإشعار'),
-                              active: false,
-                              onTap: () => _showUndoToast(
-                                tr(
-                                  'Saved listing removed from Favorites.',
-                                  'تمت إزالة العقار المحفوظ من المفضلة.',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -563,40 +495,6 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           // Unified Bottom Nav Bar (Saved active = index 2)
           const AqariBottomNav(currentIndex: 2),
         ],
-      ),
-    );
-  }
-}
-
-class _SimButton extends StatelessWidget {
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  const _SimButton({
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: active
-              ? AqariColors.primaryContainer
-              : AqariColors.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          label,
-          style: AqariTypography.labelSm.copyWith(
-            color: active ? Colors.white : AqariColors.primary,
-          ),
-        ),
       ),
     );
   }

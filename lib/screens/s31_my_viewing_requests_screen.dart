@@ -36,17 +36,34 @@ class _MyViewingRequestsScreenState extends State<MyViewingRequestsScreen> {
 
   List<Map<String, dynamic>> get _cards {
     return AqariAppState.instance.viewingRequests.map((v) {
-      final st = v.status == 'approved'
+      final rawStatus = v.status.toLowerCase();
+      final st = (rawStatus == 'approved' ||
+              rawStatus == 'contracted' ||
+              rawStatus == 'payment_submitted' ||
+              rawStatus == 'seller_paid')
           ? 'confirmed'
-          : (v.status == 'declined' ? 'completed' : 'pending');
+          : ((rawStatus == 'declined' ||
+                  rawStatus == 'not_contracted' ||
+                  rawStatus == 'completed' ||
+                  rawStatus == 'cancelled')
+              ? 'completed'
+              : 'pending');
+      final String badge = switch (rawStatus) {
+        'approved' => tr('CONFIRMED', 'مؤكد'),
+        'contracted' => tr('CONTRACT SIGNED', 'تم التعاقد'),
+        'not_contracted' => tr('NOT CONTRACTED', 'لم يتم التعاقد'),
+        'payment_submitted' => tr('FUNDS SENT', 'تم إرسال المبلغ'),
+        'seller_paid' => tr('SELLER PAID', 'تم دفع البائع'),
+        'completed' => tr('HANDOVER CONFIRMED ✓', 'تم الاستلام والدفع ✓'),
+        'declined' || 'cancelled' => tr('CANCELLED / CLOSED', 'ملغي / مرفوض'),
+        _ => tr('PENDING CONFIRMATION', 'بانتظار التأكيد'),
+      };
       return {
         'viewingId': v.viewingId,
+        'unitId': v.unitId,
+        'rawStatus': rawStatus,
         'status': st,
-        'badge': st == 'confirmed'
-            ? tr('CONFIRMED', 'مؤكد')
-            : (st == 'completed'
-                ? tr('CANCELLED / CLOSED', 'ملغي / مكتمل')
-                : tr('PENDING CONFIRMATION', 'بانتظار التأكيد')),
+        'badge': badge,
         'ref': '${tr('Ref', 'مرجع')} #VR-${v.viewingId}',
         'title': v.localizedUnitTitle,
         'loc': v.locationLabel,
@@ -446,6 +463,87 @@ class _MyViewingRequestsScreenState extends State<MyViewingRequestsScreen> {
                                     ),
                                   ),
                                 ),
+                                if (card['rawStatus'] == 'contracted') ...[
+                                  const SizedBox(height: 8),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    height: 44,
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AqariColors.secondary,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                      icon: const Icon(Icons.payments_outlined, size: 17),
+                                      onPressed: () async {
+                                        final unitId = card['unitId'] as int;
+                                        final unit = AqariAppState.instance.allUnits.firstWhere(
+                                          (u) => u.unitId == unitId,
+                                          orElse: () => AqariAppState.instance.selectedUnit,
+                                        );
+                                        final amt = unit.downPayment > 0
+                                            ? unit.downPayment
+                                            : unit.listedPrice;
+                                        try {
+                                          await AqariSupabaseService.instance
+                                              .submitInvestorEscrowTransfer(
+                                            viewingId: card['viewingId'] as int,
+                                            unit: unit,
+                                            amountEgp: amt,
+                                          );
+                                          if (mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  tr(
+                                                    'Investment funds submitted! Awaiting Admin confirmation.',
+                                                    'تم إرسال مبلغ الاستثمار! بانتظار تأكيد الأدمن.',
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        } catch (e) {
+                                          if (mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(content: Text(e.toString())),
+                                            );
+                                          }
+                                        }
+                                      },
+                                      label: Text(
+                                        tr(
+                                          'Send Investment Funds',
+                                          'إرسال مبلغ الاستثمار',
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ] else if (card['rawStatus'] == 'payment_submitted' ||
+                                    card['rawStatus'] == 'seller_paid') ...[
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: AqariColors.emeraldBg,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      card['rawStatus'] == 'seller_paid'
+                                          ? tr(
+                                              'Seller received funds — awaiting Admin property handover confirmation.',
+                                              'تم تأكيد استلام البائع للفلوس — بانتظار تأكيد استلام المستثمر للعقار.',
+                                            )
+                                          : tr(
+                                              'Funds submitted — awaiting Admin confirmation for seller payout & property receipt.',
+                                              'تم إرسال الفلوس — بانتظار تأكيد الأدمن لوصول الفلوس للبائع واستلام العقار.',
+                                            ),
+                                      style: AqariTypography.bodySm.copyWith(
+                                        color: AqariColors.emeraldText,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ] else ...[
                                 SizedBox(
                                   width: double.infinity,

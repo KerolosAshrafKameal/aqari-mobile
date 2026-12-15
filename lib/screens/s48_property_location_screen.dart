@@ -34,7 +34,7 @@ class _PropertyLocationScreenState extends State<PropertyLocationScreen> {
     });
   }
 
-  List<String> get _governorates => AqariDatasetLocations.governorates;
+  List<String> get _governorates => AqariDatasetLocations.allEgyptGovernorates;
 
   List<String> get _cities {
     if (_governorate.isEmpty) {
@@ -44,7 +44,8 @@ class _PropertyLocationScreenState extends State<PropertyLocationScreen> {
           .toList()
         ..sort();
     }
-    return AqariDatasetLocations.citiesFor(_governorate);
+    final list = AqariDatasetLocations.citiesFor(_governorate);
+    return list.isNotEmpty ? list : <String>[_governorate];
   }
 
   List<String> get _areas {

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'routes/aqari_route_names.dart';
 import 'routes/aqari_routes.dart';
+import 'services/aqari_notification_service.dart';
 import 'services/aqari_supabase_service.dart';
 import 'state/aqari_app_state.dart';
 import 'theme/aqari_theme.dart';
@@ -19,6 +20,7 @@ Future<void> main() async {
   }
   await AqariAppState.instance.initLocale(initialUri: initialUri);
   await AqariAppState.instance.initFromStorage();
+  unawaited(AqariNotificationService.instance.initAndRequestPermission());
   unawaited(AqariAppState.ensureSearchDictionaryLoaded());
   final oauthRoute = initialUri != null
       ? await AqariSupabaseService.instance.handleOAuthCallbackUri(initialUri)
@@ -61,6 +63,7 @@ class _AqariAppState extends State<AqariApp> {
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Uri>? _linkSub;
+  Timer? _catalogPollTimer;
   bool _handlingDeepLink = false;
   late String? _lastHandledUri = widget.initialHandledUri;
 
@@ -71,6 +74,13 @@ class _AqariAppState extends State<AqariApp> {
       try {
         _linkSub = AppLinks().uriLinkStream.listen(_handleIncomingDeepLink);
       } catch (_) {}
+    }
+    if (!AqariSupabaseService.allowOfflineWrites &&
+        WidgetsBinding.instance.runtimeType.toString().contains('WidgetsFlutterBinding')) {
+      _catalogPollTimer = Timer.periodic(
+        const Duration(seconds: 35),
+        (_) => unawaited(AqariSupabaseService.instance.loadCatalogAndUserData()),
+      );
     }
   }
 
@@ -121,6 +131,7 @@ class _AqariAppState extends State<AqariApp> {
   @override
   void dispose() {
     _linkSub?.cancel();
+    _catalogPollTimer?.cancel();
     super.dispose();
   }
 

@@ -94,6 +94,8 @@ class AqariAppState extends ChangeNotifier {
   ];
   final OwnerListingDraft ownerDraft = OwnerListingDraft();
   bool isCatalogLoadedFromDb = false;
+  final Set<int> myCreatedUnitIds = <int>{};
+  List<Map<String, dynamic>> myInvestments = <Map<String, dynamic>>[];
 
   // Shared Search & Filter State (Home -> Filters -> Search Results)
   String searchQuery = '';
@@ -115,6 +117,7 @@ class AqariAppState extends ChangeNotifier {
   bool get hasExplicitLocale => _hasExplicitLocale;
   String? get lockedRole => _lockedRole;
   bool get isRoleLocked => _lockedRole != null;
+  bool get isInvestor => _lockedRole == 'investor';
 
   String get displayName {
     final trimmed = currentUserName.trim();
@@ -443,6 +446,8 @@ class AqariAppState extends ChangeNotifier {
     pendingRecoveryEmail = '';
     currentDbUserId = null;
     currentSellerId = null;
+    myCreatedUnitIds.clear();
+    myInvestments = <Map<String, dynamic>>[];
     profilePhotoBytes = null;
     profilePhotoRemoved = false;
     try {
@@ -461,6 +466,10 @@ class AqariAppState extends ChangeNotifier {
     final s = u.status.toLowerCase().trim();
     return s == 'published' || s == 'available';
   }).toList();
+
+  bool isOwnUnit(AqariUnit unit) =>
+      (currentSellerId != null && unit.sellerId == currentSellerId) ||
+      myCreatedUnitIds.contains(unit.unitId);
 
   List<AqariUnit> get ownerUnits {
     if (currentSellerId != null) {
@@ -522,6 +531,16 @@ class AqariAppState extends ChangeNotifier {
       watchlistUnitIds.add(unitId);
     }
     persistSessionState();
+    notifyListeners();
+  }
+
+  void setMyInvestmentsFromDb(List<Map<String, dynamic>> rows) {
+    myInvestments = List<Map<String, dynamic>>.from(rows);
+    notifyListeners();
+  }
+
+  void addMyInvestmentLocal(Map<String, dynamic> row) {
+    myInvestments = [row, ...myInvestments];
     notifyListeners();
   }
 
@@ -834,53 +853,106 @@ class AqariAppState extends ChangeNotifier {
 
   static List<String> _expandTokenSynonyms(String token) {
     final t = normalizeArabic(token);
+    if (t.isEmpty) return const <String>[];
     const map = <String, List<String>>{
-      'شقه': ['apartment', 'شقه', 'شقة'],
-      'شقق': ['apartment', 'شقه', 'شقة'],
-      'فيلا': ['villa', 'فيلا'],
-      'فيلات': ['villa', 'فيلا'],
-      'فيلل': ['villa', 'فيلا'],
-      'فلل': ['villa', 'فيلا'],
-      'بنتهاوس': ['penthouse', 'بنتهاوس'],
-      'روف': ['penthouse', 'بنتهاوس'],
-      'تاون': ['townhouse', 'تاون هاوس'],
-      'توين': ['twin house', 'توين هاوس'],
+      // Property types (EN <-> AR)
+      'شقه': ['apartment', 'flat', 'شقه', 'شقة', 'شقق'],
+      'شقق': ['apartment', 'flat', 'شقه', 'شقة', 'شقق'],
+      'apartment': ['apartment', 'شقه', 'شقة', 'شقق'],
+      'flat': ['apartment', 'flat', 'شقه', 'شقة'],
+      'فيلا': ['villa', 'فيلا', 'فيلات', 'فيلل', 'فلل'],
+      'فيلات': ['villa', 'فيلا', 'فيلات'],
+      'فيلل': ['villa', 'فيلا', 'فيلل'],
+      'فلل': ['villa', 'فيلا', 'فلل'],
+      'villa': ['villa', 'فيلا', 'فيلات', 'فلل'],
+      'بنتهاوس': ['penthouse', 'بنتهاوس', 'روف'],
+      'روف': ['penthouse', 'roof', 'بنتهاوس', 'روف'],
+      'penthouse': ['penthouse', 'بنتهاوس', 'روف'],
+      'تاون': ['townhouse', 'town house', 'تاون هاوس', 'تاون'],
+      'هاوس': ['townhouse', 'twin house', 'penthouse', 'هاوس'],
+      'townhouse': ['townhouse', 'تاون هاوس'],
+      'توين': ['twin house', 'twinhouse', 'توين هاوس'],
+      'twin': ['twin house', 'توين هاوس'],
       'دوبلكس': ['duplex', 'دوبلكس'],
-      'شاليه': ['chalet', 'شاليه'],
+      'duplex': ['duplex', 'دوبلكس'],
+      'شاليه': ['chalet', 'شاليه', 'شاليهات'],
+      'شاليهات': ['chalet', 'شاليه', 'شاليهات'],
+      'chalet': ['chalet', 'شاليه'],
       'استوديو': ['studio', 'استوديو'],
+      'ستوديو': ['studio', 'استوديو'],
+      'studio': ['studio', 'استوديو'],
+      'ارض': ['residential land', 'land', 'ارض', 'اراضي'],
+      'اراضي': ['residential land', 'land', 'ارض', 'اراضي'],
+      'land': ['land', 'residential land', 'ارض', 'اراضي'],
+
+      // Compounds & projects (EN <-> AR)
+      'كومباوند': ['compound', 'كومباوند', 'كمباوند', 'كمبوند'],
+      'كمباوند': ['compound', 'كومباوند', 'كمباوند', 'كمبوند'],
+      'كمبوند': ['compound', 'كومباوند', 'كمباوند', 'كمبوند'],
+      'compound': ['compound', 'كومباوند', 'كمباوند', 'كمبوند'],
+      'ميفيدا': ['mivida', 'ميفيدا', 'new cairo'],
+      'mivida': ['mivida', 'ميفيدا'],
+      'بالم': ['palm', 'palm hills', 'بالم هيلز'],
+      'هيلز': ['hills', 'palm hills', 'بالم هيلز'],
+      'سوديك': ['sodic', 'سوديك'],
+      'اعمار': ['emaar', 'اعمار'],
+      'ماونتن': ['mountain', 'mountain view', 'ماونتن فيو'],
+      'مراسي': ['marassi', 'مراسي', 'north coast'],
+      'مدينتي': ['madinaty', 'مدينتي', 'new cairo'],
+      'الرحاب': ['al rehab', 'rehab', 'الرحاب', 'new cairo'],
+      'جولدن': ['golden', 'golden square', 'جولدن سكوير'],
+      'سكوير': ['square', 'golden square', 'سكوير'],
+      'زيد': ['zed', 'زيد'],
+      'هايد': ['hyde', 'hyde park', 'هايد بارك'],
+      'الجيريا': ['allegria', 'الجيريا'],
+      'بيفرلي': ['beverly', 'beverly hills', 'بيفرلي هيلز'],
+      'بورتو': ['porto', 'بورتو'],
+      'ريزيدنس': ['residence', 'ريزيدنس'],
+      'بارك': ['park', 'بارك'],
+      'جاردن': ['garden', 'gardens', 'جاردن'],
+      'لاند': ['land', 'لاند'],
+      'سيتي': ['city', 'سيتي'],
+
+      // Locations (EN <-> AR)
       'قاهره': ['cairo', 'new cairo', 'القاهره', 'القاهره الجديده'],
       'القاهره': ['cairo', 'new cairo', 'القاهره', 'القاهره الجديده'],
+      'cairo': ['cairo', 'new cairo', 'القاهره', 'القاهره الجديده'],
       'تجمع': ['new cairo', 'التجمع', 'القاهره الجديده', 'mivida', 'ميفيدا'],
       'التجمع': ['new cairo', 'التجمع', 'القاهره الجديده', 'mivida', 'ميفيدا'],
       'خامس': ['new cairo', 'التجمع الخامس', 'fifth settlement', 'mivida'],
       'الخامس': ['new cairo', 'التجمع الخامس', 'fifth settlement', 'mivida'],
-      'الجديده': ['new cairo', 'القاهره الجديده', 'new capital'],
+      'الجديده': ['new cairo', 'القاهره الجديده', 'new capital', 'new'],
       'زايد': ['sheikh zayed', 'الشيخ زايد', 'allegria', 'الجيريا'],
       'الشيخ': ['sheikh zayed', 'الشيخ زايد', 'allegria', 'الجيريا'],
+      'zayed': ['sheikh zayed', 'zayed', 'الشيخ زايد', 'زايد'],
       'اكتوبر': ['6th of october', 'october', 'اكتوبر', 'السادس من اكتوبر', 'giza'],
+      'october': ['6th of october', 'october', 'اكتوبر', 'السادس من اكتوبر'],
       'عاصمه': ['new capital', 'new administrative capital', 'العاصمه', 'العاصمه الاداريه', 'diplomatic'],
       'العاصمه': ['new capital', 'new administrative capital', 'العاصمه', 'العاصمه الاداريه', 'diplomatic'],
       'الاداريه': ['new capital', 'new administrative capital', 'العاصمه الاداريه'],
+      'capital': ['new capital', 'new administrative capital', 'العاصمه', 'العاصمه الاداريه'],
       'ساحل': ['north coast', 'الساحل', 'الساحل الشمالي', 'marassi', 'مراسي', 'matrouh'],
       'الساحل': ['north coast', 'الساحل', 'الساحل الشمالي', 'marassi', 'مراسي', 'matrouh'],
       'الشمالي': ['north coast', 'الساحل الشمالي', 'marassi'],
-      'مراسي': ['marassi', 'مراسي', 'north coast'],
-      'جونه': ['gouna', 'الجونه', 'red sea'],
-      'الجونه': ['gouna', 'الجونه', 'red sea'],
+      'north': ['north coast', 'الساحل الشمالي'],
+      'coast': ['north coast', 'الساحل الشمالي'],
+      'جونه': ['gouna', 'el gouna', 'الجونه', 'red sea'],
+      'الجونه': ['gouna', 'el gouna', 'الجونه', 'red sea'],
       'غردقه': ['hurghada', 'الغردقه', 'red sea'],
       'الغردقه': ['hurghada', 'الغردقه', 'red sea'],
       'سخنه': ['ain sukhna', 'السخنه', 'sukhna'],
       'السخنه': ['ain sukhna', 'السخنه', 'sukhna'],
       'معادي': ['maadi', 'المعادي'],
       'المعادي': ['maadi', 'المعادي'],
+      'maadi': ['maadi', 'المعادي'],
       'زمالك': ['zamalek', 'الزمالك'],
       'الزمالك': ['zamalek', 'الزمالك'],
-      'مدينتي': ['madinaty', 'مدينتي', 'new cairo'],
-      'الرحاب': ['al rehab', 'rehab', 'الرحاب', 'new cairo'],
       'اسكندريه': ['alexandria', 'الاسكندريه', 'اسكندريه'],
       'الاسكندريه': ['alexandria', 'الاسكندريه'],
+      'alexandria': ['alexandria', 'الاسكندريه'],
       'جيزه': ['giza', 'الجيزه'],
       'الجيزه': ['giza', 'الجيزه'],
+      'giza': ['giza', 'الجيزه'],
       'شروق': ['shorouk', 'shorouk city', 'الشروق', 'مدينة الشروق'],
       'الشروق': ['shorouk', 'shorouk city', 'الشروق', 'مدينة الشروق'],
       'عبور': ['obour', 'obour city', 'العبور', 'مدينة العبور'],
@@ -899,19 +971,51 @@ class AqariAppState extends ChangeNotifier {
       'الاحمر': ['red sea', 'البحر الاحمر'],
       'مطروح': ['matrouh', 'matruh', 'مطروح', 'north coast'],
       'السويس': ['suez', 'السويس', 'ain sukhna'],
-      'ارض': ['residential land', 'land', 'ارض', 'اراضي'],
-      'اراضي': ['residential land', 'land', 'ارض', 'اراضي'],
+      'منصوره': ['mansura', 'new mansoura', 'المنصوره'],
+      'دمياط': ['damietta', 'new damietta', 'دمياط'],
+      'اسماعيليه': ['ismailia', 'الاسماعيليه'],
+      'بورسعيد': ['port said', 'بورسعيد'],
+      'اسيوط': ['asyut', 'new assiut', 'اسيوط'],
+      'سوهاج': ['sohag', 'new sohag', 'سوهاج'],
+
+      // Status, finishing & payment
       'سوبر': ['super lux', 'سوبر لوكس'],
       'لوكس': ['lux', 'لوكس', 'super lux', 'ultra super lux'],
-      'كاش': ['cash', 'كاش'],
-      'تقسيط': ['installment', 'تقسيط', 'plan'],
+      'كاش': ['cash', 'كاش', 'نقدا'],
+      'cash': ['cash', 'كاش'],
+      'تقسيط': ['installment', 'installments', 'تقسيط', 'قسط', 'plan'],
+      'قسط': ['installment', 'installments', 'تقسيط', 'قسط'],
+      'installment': ['installment', 'installments', 'تقسيط', 'قسط'],
+      'جاهز': ['ready', 'ready to move', 'جاهز', 'استلام فوري'],
+      'استلام': ['ready', 'ready to move', 'استلام', 'جاهز'],
+      'تحت': ['off-plan', 'تحت الانشاء'],
+      'انشاء': ['off-plan', 'تحت الانشاء'],
+      'بيع': ['sale', 'بيع', 'للبيع'],
+      'للبيع': ['sale', 'بيع', 'للبيع'],
+      'ايجار': ['rent', 'ايجار', 'للايجار'],
+      'للايجار': ['rent', 'ايجار', 'للايجار'],
     };
+
+    final out = <String>{t};
     final dynamicAlts = _dynamicSynonymMap[t];
+    if (dynamicAlts != null) out.addAll(dynamicAlts);
     final baseAlts = map[t];
-    if (dynamicAlts != null && baseAlts != null) {
-      return {...dynamicAlts, ...baseAlts, t}.toList();
+    if (baseAlts != null) out.addAll(baseAlts);
+
+    // Prefix matching for partial queries (e.g. "كوم" -> "كومباوند" -> "compound", "comp" -> "compound")
+    if (t.length >= 2) {
+      for (final entry in map.entries) {
+        if (normalizeArabic(entry.key).startsWith(t)) {
+          out.addAll(entry.value);
+        }
+      }
+      for (final entry in _dynamicSynonymMap.entries) {
+        if (normalizeArabic(entry.key).startsWith(t)) {
+          out.addAll(entry.value);
+        }
+      }
     }
-    return dynamicAlts ?? baseAlts ?? [t];
+    return out.toList();
   }
 
   static AqariParsedSearchQuery parseNaturalSearchQuery(String rawQuery) {
@@ -1112,13 +1216,19 @@ class AqariAppState extends ChangeNotifier {
           'core & shell' => 'على الطوب',
           _ => '',
         };
+        final purposeArEn = u.purpose.toLowerCase() == 'rent'
+            ? 'rent ايجار للايجار'
+            : 'sale بيع للبيع';
+        final planArEn = u.isOffPlan
+            ? 'off-plan تحت الانشاء قيد الانشاء'
+            : 'ready ready to move جاهز استلام فوري';
         final hay = normalizeArabic(
           '${u.title} ${u.titleAr} ${u.district} ${AqariUnit.translateLocationAr(u.district)} '
           '${u.city} ${AqariUnit.translateLocationAr(u.city)} '
           '${u.governorate} ${AqariUnit.translateLocationAr(u.governorate)} '
           '${u.unitType} ${AqariUnit.unitTypeAr(u.unitType)} '
           '${u.developerName} ${u.projectName} ${u.finishing} $finishingAr '
-          '${u.handoverLabel} ${u.areaSqm.round()} ${u.bedrooms} ${u.bathrooms} $paymentArEn',
+          '${u.handoverLabel} $planArEn $purposeArEn ${u.areaSqm.round()} ${u.bedrooms} ${u.bathrooms} $paymentArEn',
         );
         final allTokensMatch = parsed.residualTokens.every((tok) {
           final alts = _expandTokenSynonyms(tok);

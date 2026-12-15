@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -11,6 +12,7 @@ import '../models/aqari_models.dart';
 import '../routes/aqari_route_names.dart';
 import '../state/aqari_app_state.dart';
 import '../widgets/aqari_property_image.dart';
+import 'aqari_notification_service.dart';
 
 class AqariSupabaseException implements Exception {
   final String message;
@@ -856,7 +858,11 @@ class AqariSupabaseService {
           }
         } catch (_) {}
       }
-      AqariAppState.instance.setUnitsFromDb(byId.values.toList());
+      final list = byId.values.toList();
+      AqariAppState.instance.setUnitsFromDb(list);
+      if (!allowOfflineWrites) {
+        unawaited(AqariNotificationService.instance.processCatalogUpdates(list));
+      }
     } catch (_) {}
 
     if (!isSignedIn || _currentUserId == null) return;
@@ -916,6 +922,15 @@ class AqariSupabaseService {
           notifRows.map(AqariNotificationItem.fromSupabaseJson).toList(),
         );
       }
+    } catch (_) {}
+
+    try {
+      final invRows = await selectRows(
+        'investments',
+        query:
+            'investor_user_id=eq.$_currentUserId&select=*,units(title,title_ar,unit_type,listed_price)&order=investment_id.desc',
+      );
+      AqariAppState.instance.setMyInvestmentsFromDb(invRows);
     } catch (_) {}
   }
 
@@ -995,9 +1010,13 @@ class AqariSupabaseService {
     if (cleanPhone.isNotEmpty) {
       state.setUserProfile(phone: cleanPhone);
     }
-    final effectiveNotes = (cleanPhone.isNotEmpty && !notes.contains(cleanPhone))
-        ? (notes.trim().isNotEmpty ? '${notes.trim()} | Phone: $cleanPhone' : 'Phone: $cleanPhone')
-        : notes.trim();
+    final roleTag = state.isInvestor ? '[Investor Viewing] ' : '';
+    final taggedNotes = notes.trim().isNotEmpty
+        ? (notes.contains('[Investor Viewing]') ? notes.trim() : '$roleTag${notes.trim()}')
+        : roleTag.trim();
+    final effectiveNotes = (cleanPhone.isNotEmpty && !taggedNotes.contains(cleanPhone))
+        ? (taggedNotes.isNotEmpty ? '$taggedNotes | Phone: $cleanPhone' : 'Phone: $cleanPhone')
+        : taggedNotes;
 
     if (isConfigured) {
       await fetchBookedViewingSlots(unit.unitId);
@@ -1076,6 +1095,101 @@ class AqariSupabaseService {
       ),
     );
     return req;
+  }
+
+  /// Submits an investment request from the Investor flow into Supabase `investments`
+  /// so it appears immediately in the Admin Web (`طلبات الاستثمار`) and syncs back.
+  Future<Map<String, dynamic>> submitInvestmentRequest({
+    required AqariUnit unit,
+    required double amountEgp,
+    String notes = '',
+  }) async {
+    final state = AqariAppState.instance;
+    final targetUnitId = unit.unitId >= 9000 ? 1 : unit.unitId;
+    var row = <String, dynamic>{
+      'investment_id': DateTime.now().millisecondsSinceEpoch % 100000,
+      'investor_user_id': _currentUserId ?? state.currentDbUserId ?? 1,
+      'unit_id': targetUnitId,
+      'amount_invested': amountEgp,
+      'current_valuation': amountEgp * 1.12,
+      'profit_amount': 0,
+      'status': 'pending',
+      'units': {
+        'title': unit.title,
+        'title_ar': unit.titleAr,
+        'unit_type': unit.unitType,
+        'listed_price': unit.listedPrice,
+      },
+    };
+
+    if (isConfigured && isSignedIn) {
+      await _ensureCurrentUserId();
+      if (_currentUserId != null) {
+        final inserted = await insertRow('investments', {
+          'investor_user_id': _currentUserId,
+          'unit_id': targetUnitId,
+          'amount_invested': amountEgp,
+          'current_valuation': amountEgp * 1.12,
+          'profit_amount': 0,
+          'status': 'pending',
+        });
+        if (inserted.isNotEmpty) {
+          row = {
+            ...inserted.first,
+            'units': row['units'],
+          };
+        }
+        await _createNotificationInDb(
+          title: 'Investment Request Submitted',
+          titleAr: 'تم إرسال طلب الاستثمار',
+          body: 'Submitted ${amountEgp.round()} EGP investment request for ${unit.title}.',
+          bodyAr: 'تم تقديم طلب استثمار بمبلغ ${amountEgp.round()} ج.م لعقار ${unit.titleAr}.',
+          category: 'investment',
+        );
+      }
+    }
+
+    state.addMyInvestmentLocal(row);
+    state.addNotificationLocal(
+      AqariNotificationItem(
+        notificationId: DateTime.now().millisecondsSinceEpoch % 100000,
+        title: 'Investment Request Sent',
+        titleAr: 'تم إرسال طلب الاستثمار',
+        body: 'Your investment request for ${unit.title} is awaiting Admin review.',
+        bodyAr: 'طلب الاستثمار الخاص بك لعقار ${unit.titleAr} بانتظار مراجعة الأدمن.',
+        category: 'investment',
+        isRead: false,
+      ),
+    );
+    return row;
+  }
+
+  /// Sends investor escrow funds after Admin marked the viewing as `contracted`.
+  Future<void> submitInvestorEscrowTransfer({
+    required int viewingId,
+    required AqariUnit unit,
+    required double amountEgp,
+  }) async {
+    final state = AqariAppState.instance;
+    if (isConfigured && isSignedIn) {
+      await updateRows(
+        'viewing_requests',
+        filterQuery: 'viewing_id=eq.$viewingId',
+        values: {'status': 'payment_submitted'},
+      );
+      await submitInvestmentRequest(
+        unit: unit,
+        amountEgp: amountEgp,
+        notes: 'Escrow transfer for Viewing #$viewingId',
+      );
+    } else {
+      await submitInvestmentRequest(
+        unit: unit,
+        amountEgp: amountEgp,
+        notes: 'Escrow transfer for Viewing #$viewingId',
+      );
+    }
+    state.updateViewingStatusLocal(viewingId, 'payment_submitted');
   }
 
   /// Updates a viewing request status (`approved`, `rescheduled`, `declined`).
@@ -1472,7 +1586,9 @@ class AqariSupabaseService {
           draft.paymentMode == 0 ? 0 : draft.monthlyInstallment,
       durationMonths: draft.paymentMode == 0 ? 1 : draft.durationMonths,
       sellerType: 'owner',
+      createdAt: DateTime.now(),
     );
+    state.myCreatedUnitIds.add(savedUnit.unitId);
     state.upsertUnit(savedUnit);
     return savedUnit;
   }

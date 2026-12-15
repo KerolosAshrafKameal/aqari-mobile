@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../routes/aqari_route_names.dart';
 import '../services/aqari_supabase_service.dart';
 import '../state/aqari_app_state.dart';
@@ -35,11 +36,23 @@ class _SchedulePropertyViewingScreenState
     '2026-12-22',
   ];
 
+  static String _normalize11EgyptDigits(String raw) {
+    var d = AqariNumericValidator.normalizeDigits(raw)
+        .replaceAll(RegExp(r'\D'), '');
+    if (d.startsWith('20') && d.length >= 12) {
+      d = '0${d.substring(2)}';
+    }
+    if (d.length > 11) {
+      d = d.substring(0, 11);
+    }
+    return d;
+  }
+
   @override
   void initState() {
     super.initState();
     _phoneCtrl = TextEditingController(
-      text: AqariAppState.instance.currentUserPhone.trim(),
+      text: _normalize11EgyptDigits(AqariAppState.instance.currentUserPhone),
     );
     Future.microtask(_loadBookedSlots);
   }
@@ -124,10 +137,19 @@ class _SchedulePropertyViewingScreenState
     if (_submitting || _selectedDateIdx == null || _selectedWindowIdx == null) {
       return;
     }
+    final unit = AqariAppState.instance.selectedUnit;
+    if (AqariAppState.instance.isOwnUnit(unit)) {
+      setState(() {
+        _slotError = tr(
+          'This is your own listing. You cannot book a viewing or inquire on it.',
+          'هذا العقار مملوك لك ولا يمكنك حجز معاينة أو إرسال استفسار عليه.',
+        );
+      });
+      return;
+    }
     final rawPhone = AqariNumericValidator.normalizeDigits(_phoneCtrl.text.trim());
     final digits = rawPhone.replaceAll(RegExp(r'\D'), '');
     if (rawPhone.isEmpty ||
-        digits.length < 8 ||
         rawPhone == 'Not provided' ||
         rawPhone == 'غير مسجل') {
       setState(() {
@@ -143,13 +165,21 @@ class _SchedulePropertyViewingScreenState
       setState(() => _phoneError = phoneTypeErr);
       return;
     }
+    if (digits.length != 11) {
+      setState(() {
+        _phoneError = tr(
+          'Phone number must be exactly 11 digits.',
+          'رقم الهاتف يجب أن يتكون من 11 رقماً بالضبط.',
+        );
+      });
+      return;
+    }
     final dateIdx = _selectedDateIdx!;
     final windowIdx = _selectedWindowIdx!;
     final dates = _buildDates();
     final windows = _buildWindows();
     final chosenDate = dates[dateIdx];
     final chosenWindow = windows[windowIdx];
-    final unit = AqariAppState.instance.selectedUnit;
 
     setState(() {
       _submitting = true;
@@ -889,11 +919,24 @@ class _SchedulePropertyViewingScreenState
                   TextField(
                     controller: _phoneCtrl,
                     keyboardType: TextInputType.phone,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(11),
+                    ],
                     onChanged: (v) {
-                      final typeErr = v.trim().isNotEmpty
-                          ? AqariNumericValidator.validatePhoneText(v)
-                          : null;
-                      setState(() => _phoneError = typeErr);
+                      final trimmed = AqariNumericValidator.normalizeDigits(v.trim());
+                      String? err;
+                      if (trimmed.isNotEmpty) {
+                        if (!RegExp(r'^\d+$').hasMatch(trimmed)) {
+                          err = AqariNumericValidator.validatePhoneText(trimmed);
+                        } else if (trimmed.length != 11) {
+                          err = tr(
+                            'Phone number must be exactly 11 digits.',
+                            'رقم الهاتف يجب أن يتكون من 11 رقماً بالضبط.',
+                          );
+                        }
+                      }
+                      setState(() => _phoneError = err);
                     },
                     decoration: InputDecoration(
                       prefixIcon: const Icon(

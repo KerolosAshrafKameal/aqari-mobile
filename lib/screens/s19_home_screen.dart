@@ -1289,149 +1289,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   const SizedBox(height: 18),
 
-                  // Exceptional Value Score
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                tr(
-                                  'Exceptional Value Score',
-                                  'تقييم القيمة الاستثنائية',
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AqariTypography.headlineSm.copyWith(
-                                  color: AqariColors.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              tr('AI Rated 9.4 / 10', 'تقييم الذكاء 9.4 / 10'),
-                              style: AqariTypography.labelSm.copyWith(
-                                color: AqariColors.secondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AqariColors.surfaceContainerLowest,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: AqariPropertyImage(
-                                  unitId: 5,
-                                  unitType: 'Townhouse',
-                                  title: 'Rare Price Lock New Cairo Townhouse',
-                                  imageUrl: 'assets/images/prop_townhouse.jpg',
-                                  width: 82,
-                                  height: 82,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AqariColors.secondaryContainer
-                                            .withValues(alpha: 0.6),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        tr('Rare Price Lock', 'سعر استثنائي'),
-                                        style: AqariTypography.labelSm.copyWith(
-                                          color: AqariColors.onSecondaryFixed,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      tr(
-                                        'Golden Square Modern Townhouse',
-                                        'تاون هاوس حديث بالمربع الذهبي',
-                                      ),
-                                      style: AqariTypography.labelLg.copyWith(
-                                        color: AqariColors.primary,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    Text(
-                                      tr(
-                                        'New Cairo, 5th Settlement',
-                                        'القاهرة الجديدة، التجمع الخامس',
-                                      ),
-                                      style: AqariTypography.bodySm.copyWith(
-                                        color: AqariColors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            tr(
-                                              '14,900,000 EGP',
-                                              '14,900,000 ج.م',
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AqariTypography.labelLg
-                                                .copyWith(
-                                                  color: AqariColors.primary,
-                                                ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Flexible(
-                                          child: Text(
-                                            tr(
-                                              '3B • 3B • 280m²',
-                                              '3غ • 3ح • 280م²',
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AqariTypography.labelSm
-                                                .copyWith(
-                                                  color: AqariColors
-                                                      .onSurfaceVariant,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-
                   // Investment Hotspots
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1474,6 +1331,40 @@ class _HomeScreenState extends State<HomeScreen> {
                                 loc: tr('Sheikh Zayed Strip', 'محور الشيخ زايد'),
                                 price: tr('8.4M EGP', '8.4م ج.م'),
                                 cat: tr('Retail', 'تجاري'),
+                                onTap: () {
+                                  AqariAppState.instance.selectedUnit =
+                                      const AqariUnit(
+                                    unitId: 9901,
+                                    sellerId: 1,
+                                    locationId: 1,
+                                    title: 'Zayed Commercial Plaza',
+                                    titleAr: 'زايد كوميرشال بلازا',
+                                    unitType: 'Retail',
+                                    purpose: 'Sale',
+                                    governorate: 'Giza',
+                                    city: 'Sheikh Zayed',
+                                    district: 'Sheikh Zayed Strip',
+                                    areaSqm: 210,
+                                    bedrooms: 0,
+                                    bathrooms: 2,
+                                    finishing: 'Ultra Super Lux',
+                                    listedPrice: 8400000,
+                                    predictedPrice: 9200000,
+                                    downPayment: 840000,
+                                    monthlyInstallment: 84000,
+                                    durationMonths: 60,
+                                    handoverLabel: 'Ready to Move',
+                                    developerName: 'SODIC Commercial',
+                                    projectName: 'Zayed Commercial Plaza',
+                                    imageUrl: 'assets/images/prop_capital_duplex.jpg',
+                                    status: 'published',
+                                  );
+                                  Navigator.of(context).pushNamed(
+                                    AqariAppState.instance.isInvestor
+                                        ? AqariRouteNames.investmentPropertyAnalysis
+                                        : AqariRouteNames.propertyDetails,
+                                  );
+                                },
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -1487,6 +1378,40 @@ class _HomeScreenState extends State<HomeScreen> {
                                 loc: tr('El Gouna, Red Sea', 'الجونة، البحر الأحمر'),
                                 price: tr('11.2M EGP', '11.2م ج.م'),
                                 cat: tr('Tourism', 'سياحي'),
+                                onTap: () {
+                                  AqariAppState.instance.selectedUnit =
+                                      const AqariUnit(
+                                    unitId: 9902,
+                                    sellerId: 1,
+                                    locationId: 2,
+                                    title: 'Lagoon View Chalet',
+                                    titleAr: 'شاليه مطل على البحيرة',
+                                    unitType: 'Chalet',
+                                    purpose: 'Sale',
+                                    governorate: 'Red Sea',
+                                    city: 'Gouna',
+                                    district: 'El Gouna Lagoon',
+                                    areaSqm: 165,
+                                    bedrooms: 3,
+                                    bathrooms: 2,
+                                    finishing: 'Fully Finished',
+                                    listedPrice: 11200000,
+                                    predictedPrice: 12100000,
+                                    downPayment: 1120000,
+                                    monthlyInstallment: 95000,
+                                    durationMonths: 72,
+                                    handoverLabel: 'Ready to Move',
+                                    developerName: 'Orascom Development',
+                                    projectName: 'El Gouna',
+                                    imageUrl: 'assets/images/prop_marina_chalet.jpg',
+                                    status: 'published',
+                                  );
+                                  Navigator.of(context).pushNamed(
+                                    AqariAppState.instance.isInvestor
+                                        ? AqariRouteNames.investmentPropertyAnalysis
+                                        : AqariRouteNames.propertyDetails,
+                                  );
+                                },
                               ),
                             ),
                           ],
@@ -1934,6 +1859,7 @@ class _HotspotCard extends StatelessWidget {
   final String loc;
   final String price;
   final String cat;
+  final VoidCallback onTap;
 
   const _HotspotCard({
     required this.badge,
@@ -1941,16 +1867,22 @@ class _HotspotCard extends StatelessWidget {
     required this.loc,
     required this.price,
     required this.cat,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AqariColors.surfaceContainerLowest,
+    return Material(
+      color: AqariColors.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(14),
-      ),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+          ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2032,6 +1964,8 @@ class _HotspotCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+        ),
       ),
     );
   }

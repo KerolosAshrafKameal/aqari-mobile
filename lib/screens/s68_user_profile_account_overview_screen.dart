@@ -421,8 +421,8 @@ class _UserProfileAccountOverviewScreenState
                   _menuRow(
                     Icons.badge_outlined,
                     tr('Personal Information', 'البيانات الشخصية'),
-                    tr('Name, Egyptian National ID, passport & contacts',
-                        'الاسم، الرقم القومي، جواز السفر وبيانات التواصل'),
+                    tr('Name & contact details',
+                        'الاسم وبيانات التواصل'),
                     onTap: () => Navigator.of(context)
                         .pushNamed(AqariRouteNames.editProfile),
                   ),
@@ -491,16 +491,6 @@ class _UserProfileAccountOverviewScreenState
                     badgeCount: '3',
                     onTap: () => Navigator.of(context)
                         .pushNamed(AqariRouteNames.notificationsCenter),
-                  ),
-                  _menuRow(
-                    Icons.currency_exchange,
-                    tr('Currency & Localization', 'العملة واللغة'),
-                    tr(
-                      'EGP • English (UK) • Cairo GMT+2',
-                      'ج.م • العربية (مصر) • القاهرة GMT+2',
-                    ),
-                    onTap: () => Navigator.of(context)
-                        .pushNamed(AqariRouteNames.languageSelection),
                   ),
                   _menuRow(
                     Icons.security,

@@ -30,6 +30,7 @@ class AqariUnit {
   final double monthlyInstallment;
   final int durationMonths;
   final String sellerType;
+  final DateTime? createdAt;
 
   const AqariUnit({
     required this.unitId,
@@ -59,6 +60,7 @@ class AqariUnit {
     this.monthlyInstallment = 0,
     this.durationMonths = 72,
     this.sellerType = 'developer',
+    this.createdAt,
   });
 
   double get pricePerSqm => areaSqm > 0 ? listedPrice / areaSqm : 0;
@@ -116,6 +118,7 @@ class AqariUnit {
     double? monthlyInstallment,
     int? durationMonths,
     String? sellerType,
+    DateTime? createdAt,
   }) {
     return AqariUnit(
       unitId: unitId ?? this.unitId,
@@ -145,6 +148,7 @@ class AqariUnit {
       monthlyInstallment: monthlyInstallment ?? this.monthlyInstallment,
       durationMonths: durationMonths ?? this.durationMonths,
       sellerType: sellerType ?? this.sellerType,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 
@@ -317,6 +321,7 @@ class AqariUnit {
       durationMonths: plans.isNotEmpty
           ? (plans.first['duration_months'] as num?)?.toInt() ?? 72
           : 72,
+      createdAt: DateTime.tryParse(row['created_at']?.toString() ?? ''),
     );
   }
 

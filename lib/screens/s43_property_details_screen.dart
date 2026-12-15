@@ -35,6 +35,9 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
       addUnique(g);
     }
     addUnique(unit.imageUrl);
+    if (result.any((p) => p.startsWith('http') || p.startsWith('data:image/'))) {
+      return result;
+    }
 
     final primaryAsset = AqariPropertyImage.specMatchedAsset(
       unitId: unit.unitId,
@@ -60,6 +63,26 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
       addUnique(extraAssets[(offset + k) % extraAssets.length]);
     }
     return result;
+  }
+
+  String _formatAddedAgo(DateTime? createdAt) {
+    if (createdAt == null) {
+      return tr('Recently Added', 'أُضيف حديثاً');
+    }
+    final diff = DateTime.now().difference(createdAt.toLocal());
+    if (diff.isNegative || diff.inSeconds < 60) {
+      final secs = diff.inSeconds < 5 ? 0 : diff.inSeconds;
+      return secs == 0
+          ? tr('Just now', 'الآن')
+          : tr('${secs}s ago', 'منذ $secs ثانية');
+    }
+    if (diff.inMinutes < 60) {
+      return tr('${diff.inMinutes}m ago', 'منذ ${diff.inMinutes} دقيقة');
+    }
+    if (diff.inHours < 24) {
+      return tr('${diff.inHours}h ago', 'منذ ${diff.inHours} ساعة');
+    }
+    return tr('${diff.inDays}d ago', 'منذ ${diff.inDays} يوم');
   }
 
   @override
@@ -161,7 +184,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                               ],
                             ),
                             _heroBadge(
-                              tr('2 Days Ago', 'منذ يومين'),
+                              _formatAddedAgo(unit.createdAt),
                               Colors.black.withValues(alpha: 0.55),
                               Colors.white,
                             ),
@@ -173,41 +196,8 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                         right: 16,
                         bottom: 14,
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            Row(
-                              children: [
-                                GestureDetector(
-                                  onTap: () => Navigator.of(
-                                    context,
-                                  ).pushNamed(AqariRouteNames.propertyGallery),
-                                  child: _mediaOverlayBtn(
-                                    Icons.threesixty,
-                                    tr('360° Tour', 'جولة 360°'),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                GestureDetector(
-                                  onTap: () => Navigator.of(
-                                    context,
-                                  ).pushNamed(AqariRouteNames.propertyGallery),
-                                  child: _mediaOverlayBtn(
-                                    Icons.play_circle_outline,
-                                    tr('Video', 'فيديو'),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                GestureDetector(
-                                  onTap: () => Navigator.of(
-                                    context,
-                                  ).pushNamed(AqariRouteNames.propertyGallery),
-                                  child: _mediaOverlayBtn(
-                                    Icons.layers_outlined,
-                                    tr('Plans', 'المخططات'),
-                                  ),
-                                ),
-                              ],
-                            ),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 4),
@@ -216,7 +206,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
-                                '${safeIdx + 1} / ${gallery.length + 13}',
+                                '${safeIdx + 1} / ${gallery.length}',
                                 style: AqariTypography.labelSm
                                     .copyWith(color: Colors.white),
                               ),
@@ -259,13 +249,13 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                                   imageUrl: gallery[i],
                                   fit: BoxFit.cover,
                                 ),
-                                if (i == 4)
+                                if (i == 4 && gallery.length > 5)
                                   Container(
                                     color: AqariColors.primary
                                         .withValues(alpha: 0.45),
                                     alignment: Alignment.center,
                                     child: Text(
-                                      '+14',
+                                      '+${gallery.length - 5}',
                                       style: AqariTypography.labelMd
                                           .copyWith(color: Colors.white),
                                     ),
@@ -913,31 +903,45 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                   ),
                 ],
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AqariColors.primary,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        side: BorderSide(
-                            color: AqariColors.outlineVariant
-                                .withValues(alpha: 0.7)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+              child: AqariAppState.instance.isOwnUnit(unit)
+                  ? Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AqariColors.secondaryContainer.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AqariColors.secondary.withValues(alpha: 0.4),
                         ),
                       ),
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).pushNamed(AqariRouteNames.propertyInquiry),
-                      icon: const Icon(Icons.call, size: 17),
-                      label: Text(
-                        tr('Call', 'اتصال'),
-                        style: const TextStyle(fontSize: 12),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            size: 18,
+                            color: AqariColors.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                'This is your own listing. You cannot book a viewing or inquire on it.',
+                                'هذا العقار مملوك لك ولا يمكنك حجز معاينة أو إرسال استفسار عليه.',
+                              ),
+                              style: AqariTypography.labelMd.copyWith(
+                                color: AqariColors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
+                    )
+                  : Row(
+                children: [
                   Expanded(
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
@@ -955,11 +959,11 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                       icon: const Icon(Icons.chat_bubble_outline, size: 17),
                       label: Text(
                         tr('Inquire', 'استفسار'),
-                        style: const TextStyle(fontSize: 12),
+                        style: const TextStyle(fontSize: 13),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     flex: 2,
                     child: ElevatedButton.icon(
@@ -1009,28 +1013,6 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
           Text(
             text,
             style: AqariTypography.labelSm.copyWith(color: fg, fontSize: 10),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _mediaOverlayBtn(IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: AqariColors.secondaryFixed),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: AqariTypography.labelSm
-                .copyWith(color: Colors.white, fontSize: 10),
           ),
         ],
       ),

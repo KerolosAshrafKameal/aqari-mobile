@@ -37,8 +37,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     text: _stripEgyptPrefix(AqariAppState.instance.currentUserPhone),
   );
 
-  late String _gender = AqariAppState.instance.currentUserGender.isNotEmpty
-      ? AqariAppState.instance.currentUserGender
+  late String _gender = AqariAppState.instance.currentUserGender == 'Female'
+      ? 'Female'
       : 'Male';
   late String _city = AqariAppState.instance.currentUserCity.isNotEmpty
       ? AqariAppState.instance.currentUserCity
@@ -86,104 +86,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  Future<void> _verifyPhoneViaOtp() async {
-    final raw = _phoneCtrl.text.trim();
-    final digits = raw.replaceAll(RegExp(r'\D'), '');
-    if (digits.length < 9) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr(
-              'Enter a valid mobile phone number first.',
-              'أدخل رقم هاتف محمول صحيح أولاً.',
-            ),
-          ),
-        ),
-      );
-      return;
-    }
-    final formatted = raw.startsWith('+') ? raw : '+20${digits.replaceFirst(RegExp(r'^0+'), '')}';
-    try {
-      await AqariSupabaseService.instance.sendPhoneOtp(
-        phone: formatted,
-        updateSignedInUser: true,
-      );
-      if (!mounted) return;
-      final codeCtrl = TextEditingController();
-      final verified = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(tr('Verify Phone OTP', 'توثيق رقم الهاتف')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr(
-                  'Enter the 6-digit SMS code sent to $formatted:',
-                  'أدخل رمز SMS المكون من 6 أرقام المرسل إلى $formatted:',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: codeCtrl,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                decoration: InputDecoration(
-                  hintText: '123456',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(tr('Cancel', 'إلغاء')),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final code = codeCtrl.text.trim();
-                if (code.length < 6) return;
-                try {
-                  await AqariSupabaseService.instance.verifyPhoneOtp(
-                    phone: formatted,
-                    token: code,
-                    isPhoneChange: true,
-                  );
-                  if (ctx.mounted) Navigator.of(ctx).pop(true);
-                } catch (e) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text(e.toString())),
-                    );
-                  }
-                }
-              },
-              child: Text(tr('Verify', 'تأكيد')),
-            ),
-          ],
-        ),
-      );
-      codeCtrl.dispose();
-      if (verified == true && mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tr('Phone number verified and saved!', 'تم توثيق وحفظ رقم الهاتف بنجاح!'),
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
-    }
+  Future<void> _pickDob() async {
+    final now = DateTime.now();
+    final initial = DateTime(now.year - 28, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(1930, 1, 1),
+      lastDate: DateTime(now.year - 16, 12, 31),
+    );
+    if (picked == null || !mounted) return;
+    final dd = picked.day.toString().padLeft(2, '0');
+    final mm = picked.month.toString().padLeft(2, '0');
+    setState(() {
+      _dobCtrl.text = '$dd / $mm / ${picked.year}';
+    });
   }
 
   @override
@@ -340,7 +257,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final List<String> languages = [
       'English (UK)',
       'Arabic (Egypt)',
-      'English & Arabic (Bilingual)',
     ];
 
     String cityLabel(String c) {
@@ -354,8 +270,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       switch (l) {
         case 'Arabic (Egypt)':
           return tr('Arabic (Egypt)', 'العربية (مصر)');
-        case 'English & Arabic (Bilingual)':
-          return tr('English & Arabic (Bilingual)', 'الإنجليزية والعربية');
         default:
           return tr('English (UK)', 'الإنجليزية (EN)');
       }
@@ -585,6 +499,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     ),
                     controller: _dobCtrl,
                     suffixIcon: Icons.calendar_today_outlined,
+                    readOnly: true,
+                    onTap: _pickDob,
                   ),
                   const SizedBox(height: 14),
                   Text(
@@ -595,7 +511,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   ),
                   const SizedBox(height: 8),
                   Row(
-                    children: ['Male', 'Female', 'Prefer not to say']
+                    children: ['Male', 'Female']
                         .map(
                           (g) => Expanded(
                             child: Padding(
@@ -782,21 +698,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: TextButton.icon(
-                      onPressed: _verifyPhoneViaOtp,
-                      icon: const Icon(Icons.sms_outlined, size: 16),
-                      label: Text(
-                        tr('Verify Phone via SMS OTP', 'توثيق الهاتف برمز SMS'),
-                        style: AqariTypography.labelSm.copyWith(
-                          color: AqariColors.secondary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -970,11 +871,15 @@ class _InputBlock extends StatelessWidget {
   final String label;
   final TextEditingController controller;
   final IconData? suffixIcon;
+  final bool readOnly;
+  final VoidCallback? onTap;
 
   const _InputBlock({
     required this.label,
     required this.controller,
     this.suffixIcon,
+    this.readOnly = false,
+    this.onTap,
   });
 
   @override
@@ -989,11 +894,22 @@ class _InputBlock extends StatelessWidget {
         const SizedBox(height: 6),
         TextFormField(
           controller: controller,
+          readOnly: readOnly,
+          onTap: onTap,
           decoration: InputDecoration(
             filled: true,
             fillColor: AqariColors.surfaceContainerLow,
             suffixIcon: suffixIcon != null
-                ? Icon(suffixIcon, size: 18, color: AqariColors.secondary)
+                ? (onTap != null
+                    ? IconButton(
+                        onPressed: onTap,
+                        icon: Icon(
+                          suffixIcon,
+                          size: 18,
+                          color: AqariColors.secondary,
+                        ),
+                      )
+                    : Icon(suffixIcon, size: 18, color: AqariColors.secondary))
                 : null,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,

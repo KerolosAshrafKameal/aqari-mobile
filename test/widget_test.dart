@@ -1085,7 +1085,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('100 234 5678'), findsNothing);
-    expect(find.text('Verify Phone via SMS OTP'), findsOneWidget);
+    expect(find.text('Verify Phone via SMS OTP'), findsNothing);
+    expect(find.text('Prefer not to say'), findsNothing);
+    expect(find.text('English & Arabic (Bilingual)'), findsNothing);
+    expect(find.text('Male'), findsOneWidget);
+    expect(find.text('Female'), findsOneWidget);
   });
 
   test('Dataset locations deduplicate cities & governorates, and property photos match specs', () async {
@@ -1707,15 +1711,22 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('1 / 18'), findsOneWidget);
+    expect(find.text('+14'), findsNothing);
+    expect(find.text('360° Tour'), findsNothing);
+    expect(find.text('Video'), findsNothing);
+    expect(find.text('Plans'), findsNothing);
+    expect(find.text('Call'), findsNothing);
+    expect(find.text('Inquire'), findsOneWidget);
+    expect(find.text('Schedule Tour'), findsOneWidget);
+    expect(find.text('1 / 5'), findsOneWidget);
     final hero0 = tester.widget<AqariPropertyImage>(find.byType(AqariPropertyImage).first).imageUrl;
 
-    // Tap the 5th thumbnail (+14) -> hero image switches to thumbnail 4's distinct photo & counter shows 5 / 18
-    await tester.tap(find.text('+14'));
+    // Tap the 5th thumbnail -> hero image switches to thumbnail 4's distinct photo & counter shows 5 / 5
+    await tester.tap(find.byType(AqariPropertyImage).at(5));
     await tester.pump();
-    expect(find.text('5 / 18'), findsOneWidget);
-    final hero4 = tester.widget<AqariPropertyImage>(find.byType(AqariPropertyImage).first).imageUrl;
-    expect(hero4, isNot(hero0));
+    expect(find.text('5 / 5'), findsOneWidget);
+    final hero3 = tester.widget<AqariPropertyImage>(find.byType(AqariPropertyImage).first).imageUrl;
+    expect(hero3, isNot(hero0));
   });
 
   testWidgets('Viewing screen requires phone number with red asterisk in Arabic & English', (
@@ -2147,5 +2158,225 @@ void main() {
     expect(st.profilePhotoBytes, isNotNull);
     expect(st.profilePhotoBytes!.length, 6);
     expect(st.favoriteUnitIds.contains(99), isTrue);
+  });
+
+  test('27 Egypt governorates & bilingual compound/prefix search match identically', () {
+    expect(AqariDatasetLocations.allEgyptGovernorates.length, 27);
+    for (final gov in AqariDatasetLocations.allEgyptGovernorates) {
+      expect(AqariDatasetLocations.governorateAr[gov], isNotNull);
+      expect(AqariDatasetLocations.governorateAr[gov]!.isNotEmpty, isTrue);
+    }
+
+    final st = AqariAppState.instance;
+    st.clearUserSession();
+    st.setUnitsFromDb([
+      const AqariUnit(
+        unitId: 901,
+        sellerId: 1,
+        locationId: 1,
+        title: 'Luxury Apartment in Mivida Compound',
+        titleAr: 'شقة فاخرة في كمبوند ميفيدا',
+        unitType: 'Apartment',
+        purpose: 'Sale',
+        governorate: 'Cairo',
+        city: 'New Cairo',
+        district: 'Mivida Compound',
+        areaSqm: 180,
+        bedrooms: 3,
+        bathrooms: 2,
+        finishing: 'Super Lux',
+        listedPrice: 8000000,
+        predictedPrice: 7800000,
+        downPayment: 800000,
+        monthlyInstallment: 50000,
+        handoverLabel: 'Ready to Move',
+        developerName: 'Emaar Misr',
+        projectName: 'Mivida Compound',
+        imageUrl: 'assets/images/prop_apartment.png',
+        status: 'published',
+      ),
+    ]);
+
+    expect(st.filterUnits(queryOverride: 'compound').length, 1);
+    expect(st.filterUnits(queryOverride: 'كومباوند').length, 1);
+    expect(st.filterUnits(queryOverride: 'كمبوند').length, 1);
+    expect(st.filterUnits(queryOverride: 'كوم').length, 1);
+    expect(st.filterUnits(queryOverride: 'ميفيدا').length, 1);
+  });
+
+  testWidgets('Favorites screen uses exact ad photo, removes Simulator, & ProfileOverview hides Currency and National ID', (
+    WidgetTester tester,
+  ) async {
+    final st = AqariAppState.instance;
+    st.clearUserSession();
+    st.setLocale('ar');
+    const customImg = 'assets/images/prop_villa_pool.png';
+    st.setUnitsFromDb([
+      const AqariUnit(
+        unitId: 902,
+        sellerId: 1,
+        locationId: 2,
+        title: 'Garden Villa',
+        titleAr: 'فيلا بحديقة',
+        unitType: 'Villa',
+        purpose: 'Sale',
+        governorate: 'Giza',
+        city: 'Sheikh Zayed',
+        district: 'Allegria',
+        areaSqm: 350,
+        bedrooms: 4,
+        bathrooms: 4,
+        finishing: 'Ultra Super Lux',
+        listedPrice: 15000000,
+        predictedPrice: 14800000,
+        downPayment: 1500000,
+        monthlyInstallment: 90000,
+        handoverLabel: 'Ready to Move',
+        developerName: 'SODIC',
+        projectName: 'Allegria',
+        imageUrl: customImg,
+        status: 'published',
+      ),
+    ]);
+    st.toggleFavoriteLocal(902);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('fav_no_sim_exact_img'),
+        routes: AqariRoutes.routes,
+        home: const FavoritesScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('محاكي الحالات التفاعلي'), findsNothing);
+    expect(find.text('1 عقارات محفوظة'), findsOneWidget);
+    final favImg = tester.widget<AqariPropertyImage>(find.byType(AqariPropertyImage).first);
+    expect(favImg.imageUrl, customImg);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('profile_no_currency_id_ar'),
+        routes: AqariRoutes.routes,
+        home: Builder(
+          builder: (ctx) => AqariRoutes.routes[AqariRouteNames.userProfileAccountOverview]!(ctx),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('العملة واللغة'), findsNothing);
+    expect(find.textContaining('الرقم القومي'), findsNothing);
+    expect(find.text('الاسم وبيانات التواصل'), findsOneWidget);
+  });
+
+  testWidgets('Own listing blocks viewing/inquiry, viewing phone enforces 11 digits, Home removes Exceptional Value & makes Hotspots interactive, Investor hides bell', (
+    WidgetTester tester,
+  ) async {
+    final st = AqariAppState.instance;
+    st.clearUserSession();
+    st.setLocale('en');
+    st.setUserProfile(fullName: 'Owner Test', email: 'owner@aqari.eg', phone: '');
+    st.currentSellerId = 42;
+    st.selectedUnit = const AqariUnit(
+      unitId: 903,
+      sellerId: 42,
+      locationId: 1,
+      title: 'My Listed Villa',
+      titleAr: 'فيلتي المعروضة',
+      unitType: 'Villa',
+      purpose: 'Sale',
+      governorate: 'Cairo',
+      city: 'New Cairo',
+      district: 'Mivida',
+      areaSqm: 300,
+      bedrooms: 4,
+      bathrooms: 3,
+      finishing: 'Super Lux',
+      listedPrice: 12000000,
+      predictedPrice: 11800000,
+      downPayment: 1200000,
+      monthlyInstallment: 80000,
+      handoverLabel: 'Ready to Move',
+      developerName: 'Emaar',
+      projectName: 'Mivida',
+      imageUrl: 'assets/images/prop_villa_garden.jpg',
+      status: 'published',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('own_unit_blocked_en'),
+        routes: AqariRoutes.routes,
+        home: const PropertyDetailsScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Schedule Tour'), findsNothing);
+    expect(find.text('Inquire'), findsNothing);
+    expect(
+      find.text('This is your own listing. You cannot book a viewing or inquire on it.'),
+      findsOneWidget,
+    );
+
+    // Viewing phone enforces 11 digits strictly
+    st.selectedUnit = st.allUnits.firstWhere((u) => u.unitId != 903, orElse: () => st.selectedUnit);
+    st.currentSellerId = 999;
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('viewing_11_digits'),
+        routes: AqariRoutes.routes,
+        home: const SchedulePropertyViewingScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final phoneField = find.byType(TextField).first;
+    await tester.enterText(phoneField, '010123456789');
+    await tester.pump();
+    expect(tester.widget<TextField>(phoneField).controller!.text, '01012345678');
+
+    await tester.enterText(phoneField, '010123');
+    await tester.pump();
+    expect(find.text('Phone number must be exactly 11 digits.'), findsOneWidget);
+
+    // Home removes Exceptional Value Score & makes Hotspots interactive for Investor
+    st.setUserProfile(dbLockedRole: 'investor');
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('home_hotspots_investor'),
+        routes: AqariRoutes.routes,
+        home: const HomeScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Exceptional Value Score'), findsNothing);
+    expect(find.text('Zayed Commercial Plaza'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Zayed Commercial Plaza'));
+    await tester.tap(find.text('Zayed Commercial Plaza'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invest Now'), findsOneWidget);
+
+    // Investor Dashboard & Watchlist remove notification bell icons
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('investor_dash_no_bell'),
+        routes: AqariRoutes.routes,
+        home: const InvestorDashboardScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.notifications_none), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('investor_watchlist_no_bell'),
+        routes: AqariRoutes.routes,
+        home: const InvestmentWatchlistScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.notifications_none), findsNothing);
+    expect(find.byIcon(Icons.notifications_active_outlined), findsNothing);
   });
 }
