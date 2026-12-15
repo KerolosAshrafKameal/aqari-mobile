@@ -1109,7 +1109,7 @@ class AqariAppState extends ChangeNotifier {
       }
     }
 
-    // 5. Property type hint for Supabase RPC (if available)
+    // 5. Property type extraction for strict unit-type filtering & Supabase RPC
     if (working.contains('شقه') ||
         working.contains('شقق') ||
         working.contains('apartment') ||
@@ -1117,17 +1117,35 @@ class AqariAppState extends ChangeNotifier {
       unitType = 'Apartment';
     } else if (working.contains('فيلا') ||
         working.contains('فيلات') ||
+        working.contains('فيلل') ||
         working.contains('فلل') ||
         working.contains('villa')) {
       unitType = 'Villa';
     } else if (working.contains('بنتهاوس') || working.contains('penthouse')) {
       unitType = 'Penthouse';
-    } else if (working.contains('تاون هاوس') || working.contains('townhouse')) {
+    } else if (working.contains('تاون هاوس') ||
+        working.contains('تاونهاوس') ||
+        working.contains('townhouse') ||
+        working.contains('town house')) {
       unitType = 'Townhouse';
+    } else if (working.contains('توين هاوس') ||
+        working.contains('توينهاوس') ||
+        working.contains('twinhouse') ||
+        working.contains('twin house')) {
+      unitType = 'Twin House';
     } else if (working.contains('دوبلكس') || working.contains('duplex')) {
       unitType = 'Duplex';
     } else if (working.contains('شاليه') || working.contains('chalet')) {
       unitType = 'Chalet';
+    } else if (working.contains('استوديو') ||
+        working.contains('ستوديو') ||
+        working.contains('studio')) {
+      unitType = 'Studio';
+    } else if (working.contains('اراضي') ||
+        working.contains('ارض') ||
+        working.contains('residential land') ||
+        RegExp(r'\bland\b', caseSensitive: false).hasMatch(working)) {
+      unitType = 'Residential Land';
     }
 
     // 6. Location hint for Supabase RPC
@@ -1192,6 +1210,11 @@ class AqariAppState extends ChangeNotifier {
 
       if (parsed.planMode == 'Ready' && u.isOffPlan) return false;
       if (parsed.planMode == 'Off-Plan' && !u.isOffPlan) return false;
+      if (parsed.unitType != null) {
+        final actualType = u.unitType.toLowerCase().replaceAll(' ', '');
+        final targetType = parsed.unitType!.toLowerCase().replaceAll(' ', '');
+        if (actualType != targetType) return false;
+      }
       if (parsed.exactBedrooms != null && u.bedrooms != parsed.exactBedrooms) {
         return false;
       }

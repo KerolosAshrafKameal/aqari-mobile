@@ -2379,4 +2379,77 @@ void main() {
     expect(find.byIcon(Icons.notifications_none), findsNothing);
     expect(find.byIcon(Icons.notifications_active_outlined), findsNothing);
   });
+
+  test('OpenRouter API key config & Search filters strictly by unitType for شقق and فيلا', () {
+    expect(
+      AqariAiConfig.openRouterApiKey.isEmpty ||
+          AqariAiConfig.openRouterApiKey.startsWith('sk-or-v1-'),
+      isTrue,
+    );
+
+    final st = AqariAppState.instance;
+    st.clearUserSession();
+    st.setUnitsFromDb([
+      const AqariUnit(
+        unitId: 911,
+        sellerId: 1,
+        locationId: 1,
+        title: 'Modern Residence',
+        titleAr: 'وحدة حديثة',
+        unitType: 'Apartment',
+        purpose: 'Sale',
+        governorate: 'Cairo',
+        city: 'New Cairo',
+        district: 'Villa District',
+        areaSqm: 160,
+        bedrooms: 3,
+        bathrooms: 2,
+        finishing: 'Super Lux',
+        listedPrice: 6000000,
+        predictedPrice: 5900000,
+        downPayment: 600000,
+        monthlyInstallment: 40000,
+        handoverLabel: 'Ready to Move',
+        developerName: 'Emaar',
+        projectName: 'Mivida',
+        imageUrl: 'assets/images/prop_apartment.jpg',
+        status: 'published',
+      ),
+      const AqariUnit(
+        unitId: 912,
+        sellerId: 1,
+        locationId: 2,
+        title: 'Standalone Near Apartments',
+        titleAr: 'وحدة مستقلة بالقرب من شقق',
+        unitType: 'Villa',
+        purpose: 'Sale',
+        governorate: 'Giza',
+        city: 'Sheikh Zayed',
+        district: 'Allegria',
+        areaSqm: 400,
+        bedrooms: 5,
+        bathrooms: 4,
+        finishing: 'Ultra Super Lux',
+        listedPrice: 18000000,
+        predictedPrice: 17500000,
+        downPayment: 1800000,
+        monthlyInstallment: 100000,
+        handoverLabel: 'Ready to Move',
+        developerName: 'SODIC',
+        projectName: 'Allegria',
+        imageUrl: 'assets/images/prop_villa_garden.jpg',
+        status: 'published',
+      ),
+    ]);
+
+    final aptResults = st.filterUnits(queryOverride: 'شقق');
+    expect(aptResults.length, 1);
+    expect(aptResults.first.unitId, 911);
+    expect(aptResults.first.unitType, 'Apartment');
+
+    final villaResults = st.filterUnits(queryOverride: 'فيلا');
+    expect(villaResults.length, 1);
+    expect(villaResults.first.unitId, 912);
+    expect(villaResults.first.unitType, 'Villa');
+  });
 }
