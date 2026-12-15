@@ -1105,7 +1105,13 @@ class AqariSupabaseService {
     String notes = '',
   }) async {
     final state = AqariAppState.instance;
-    final targetUnitId = unit.unitId >= 9000 ? 1 : unit.unitId;
+    final fallbackRealId = state.publishedUnits
+        .where((u) => u.unitId > 0 && u.unitId < 9000)
+        .map((u) => u.unitId)
+        .firstOrNull;
+    final targetUnitId = (unit.unitId > 0 && unit.unitId < 9000)
+        ? unit.unitId
+        : (fallbackRealId ?? 1);
     var row = <String, dynamic>{
       'investment_id': DateTime.now().millisecondsSinceEpoch % 100000,
       'investor_user_id': _currentUserId ?? state.currentDbUserId ?? 1,

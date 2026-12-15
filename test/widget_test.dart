@@ -2452,4 +2452,29 @@ void main() {
     expect(villaResults.first.unitId, 912);
     expect(villaResults.first.unitType, 'Villa');
   });
+
+  testWidgets('Prestigious Regions on Investor Home are interactive & open Investment Request screen', (
+    WidgetTester tester,
+  ) async {
+    final st = AqariAppState.instance;
+    st.clearUserSession();
+    st.setLocale('ar');
+    st.setUserProfile(dbLockedRole: 'investor');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('investor_regions_interactive'),
+        routes: AqariRoutes.routes,
+        home: const HomeScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('استكشف أرقى المناطق'), findsOneWidget);
+    await tester.ensureVisible(find.text('الساحل الشمالي'));
+    await tester.tap(find.text('الساحل الشمالي'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('طلب استثمار'), findsOneWidget);
+  });
 }

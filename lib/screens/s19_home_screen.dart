@@ -45,6 +45,60 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _openRegionTarget({
+    required String cityEn,
+    required String cityAr,
+    required String govEn,
+    required String titleEn,
+    required String titleAr,
+    required double price,
+    required String img,
+    required String unitType,
+    required int seedId,
+  }) {
+    final st = AqariAppState.instance;
+    if (st.isInvestor) {
+      final matching = st.publishedUnits.where(
+        (u) =>
+            u.city.toLowerCase().contains(cityEn.toLowerCase()) ||
+            u.district.toLowerCase().contains(cityEn.toLowerCase()),
+      );
+      st.selectedUnit = matching.isNotEmpty
+          ? matching.first
+          : AqariUnit(
+              unitId: seedId,
+              sellerId: 1,
+              locationId: 1,
+              title: titleEn,
+              titleAr: titleAr,
+              unitType: unitType,
+              purpose: 'Sale',
+              governorate: govEn,
+              city: cityEn,
+              district: cityEn,
+              areaSqm: 220,
+              bedrooms: 3,
+              bathrooms: 2,
+              finishing: 'Ultra Super Lux',
+              listedPrice: price,
+              predictedPrice: price * 1.1,
+              downPayment: price * 0.15,
+              monthlyInstallment: (price * 0.85) / 72,
+              durationMonths: 72,
+              handoverLabel: 'Ready to Move',
+              developerName: 'AQARI Prime Partner',
+              projectName: titleEn,
+              imageUrl: img,
+              status: 'published',
+            );
+      Navigator.of(context).pushNamed(
+        AqariRouteNames.investmentPropertyAnalysis,
+      );
+      return;
+    }
+    _goToSearch(AqariAppState.instance.isArabic ? cityAr : cityEn);
+  }
+
   final List<Map<String, dynamic>> _categories = const [
     {'label': 'All', 'icon': Icons.domain},
     {'label': 'Villas', 'icon': Icons.villa_outlined},
@@ -1461,26 +1515,81 @@ class _HomeScreenState extends State<HomeScreen> {
                         _RegionTile(
                           name: tr('New Cairo', 'القاهرة الجديدة'),
                           count: tr('1,420+ units', '+1,420 وحدة'),
+                          onTap: () => _openRegionTarget(
+                            cityEn: 'New Cairo',
+                            cityAr: 'القاهرة الجديدة',
+                            govEn: 'Cairo',
+                            titleEn: 'New Cairo Prime Residence',
+                            titleAr: 'وحدة استثمارية في القاهرة الجديدة',
+                            price: 9500000,
+                            img: 'assets/images/prop_apartment.jpg',
+                            unitType: 'Apartment',
+                            seedId: 9911,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         _RegionTile(
                           name: tr('Sheikh Zayed', 'الشيخ زايد'),
                           count: tr('980+ units', '+980 وحدة'),
+                          onTap: () => _openRegionTarget(
+                            cityEn: 'Sheikh Zayed',
+                            cityAr: 'الشيخ زايد',
+                            govEn: 'Giza',
+                            titleEn: 'Sheikh Zayed Signature Villa',
+                            titleAr: 'فيلا استثمارية بالشيخ زايد',
+                            price: 16500000,
+                            img: 'assets/images/prop_villa_pool.jpg',
+                            unitType: 'Villa',
+                            seedId: 9912,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         _RegionTile(
                           name: tr('New Capital', 'العاصمة الجديدة'),
                           count: tr('810+ units', '+810 وحدة'),
+                          onTap: () => _openRegionTarget(
+                            cityEn: 'New Capital City',
+                            cityAr: 'العاصمة الإدارية الجديدة',
+                            govEn: 'Cairo',
+                            titleEn: 'New Capital Investment Duplex',
+                            titleAr: 'دوبلكس استثماري بالعاصمة الإدارية',
+                            price: 11800000,
+                            img: 'assets/images/prop_capital_duplex.jpg',
+                            unitType: 'Duplex',
+                            seedId: 9913,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         _RegionTile(
                           name: tr('North Coast', 'الساحل الشمالي'),
                           count: tr('640+ units', '+640 وحدة'),
+                          onTap: () => _openRegionTarget(
+                            cityEn: 'North Coast',
+                            cityAr: 'الساحل الشمالي',
+                            govEn: 'Matruh',
+                            titleEn: 'North Coast Marina Chalet',
+                            titleAr: 'شاليه استثماري بالساحل الشمالي',
+                            price: 12400000,
+                            img: 'assets/images/prop_marina_chalet.jpg',
+                            unitType: 'Chalet',
+                            seedId: 9914,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         _RegionTile(
                           name: tr('Zamalek / Maadi', 'الزمالك / المعادي'),
                           count: tr('320+ units', '+320 وحدة'),
+                          onTap: () => _openRegionTarget(
+                            cityEn: 'Maadi',
+                            cityAr: 'الزمالك / المعادي',
+                            govEn: 'Cairo',
+                            titleEn: 'Zamalek & Maadi Heritage Suite',
+                            titleAr: 'جناح استثماري بالزمالك والمعادي',
+                            price: 10600000,
+                            img: 'assets/images/prop_penthouse.jpg',
+                            unitType: 'Penthouse',
+                            seedId: 9915,
+                          ),
                         ),
                       ],
                     ),
@@ -1974,17 +2083,27 @@ class _HotspotCard extends StatelessWidget {
 class _RegionTile extends StatelessWidget {
   final String name;
   final String count;
-  const _RegionTile({required this.name, required this.count});
+  final VoidCallback onTap;
+  const _RegionTile({
+    required this.name,
+    required this.count,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 118,
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: AqariColors.surfaceContainerLowest,
+    return Material(
+      color: AqariColors.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(14),
-      ),
+        child: Container(
+          width: 118,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+          ),
       child: Column(
         children: [
           ClipRRect(
@@ -2019,6 +2138,8 @@ class _RegionTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+        ),
       ),
     );
   }
